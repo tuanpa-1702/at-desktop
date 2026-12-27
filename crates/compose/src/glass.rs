@@ -101,6 +101,7 @@ pub struct Glass {
     anchor: Cell<(f32, f32)>,
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
+    bare: Cell<bool>,
     pressed: Cell<bool>,
     lifted: Cell<f32>,
     fade_until: Cell<Option<Instant>>,
@@ -177,6 +178,7 @@ impl Glass {
             anchor: Cell::new((0.0, 0.0)),
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
+            bare: Cell::new(false),
             pressed: Cell::new(false),
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
@@ -335,6 +337,16 @@ impl Glass {
         self.root.SetIsVisible(true)?;
         fade(&self.root, None, 1.0, Duration::ZERO, Duration::ZERO)?;
         scale(&self.root, None, 1.0, None, Duration::ZERO)
+    }
+    /// Only what is on it, without the glass itself, for glass that lies on a larger piece.
+    pub fn bare(&self, on: bool) -> Result<()> {
+        if self.bare.replace(on) == on {
+            return Ok(());
+        }
+        self.backdrop.SetIsVisible(!on)?;
+        self.tint.SetIsVisible(!on)?;
+        self.shadow.SetIsVisible(!on)?;
+        self.rim.SetIsVisible(!on)
     }
     pub fn hide(&self) -> Result<()> {
         self.visible.set(false);

@@ -124,6 +124,9 @@ pub struct Spot {
     pub pic: Option<String>,
 }
 
+/// How wide a title in the pill gets when nobody has made more room for it.
+pub const TITLE: f32 = 210.0;
+
 /// A picture that keeps its identity between redraws, so it can glide to its new place.
 #[derive(Clone)]
 pub struct Sprite {
@@ -136,6 +139,8 @@ pub struct Sprite {
 #[derive(Clone)]
 pub enum Drawn {
     Icon(Rc<Bitmap>, f32),
+    /// An icon in a rounded square.
+    Tile(Rc<Bitmap>),
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
@@ -146,6 +151,7 @@ impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
+            (Drawn::Tile(a), Drawn::Tile(b)) => Rc::ptr_eq(a, b),
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
@@ -185,6 +191,8 @@ pub struct Ui<'a, 'p> {
 pub struct Ctx {
     /// How many app buttons fit in the bar.
     pub apps: usize,
+    /// How wide a title in the pill may get.
+    pub title: f32,
     pub monitor: isize,
     pub w: f32,
     pub h: f32,
@@ -400,9 +408,25 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
+/// Every icon lies on the same plain tile. One that is a square itself is a little smaller, or it would look bigger than the others.
+fn tile(p: &Painter, b: &Bitmap, r: Rect) {
+    let art = crate::icons::art(b.w, b.h, &b.bgra);
+    let q = r.h * 0.225;
+    let (top, bottom, rim) = match art.pale {
+        true => (0x3a3a40, 0x26262b, Color::WHITE.alpha(0.12)),
+        false => (0xffffff, 0xeeeef1, Color::BLACK.alpha(0.20)),
+    };
+    p.fill_gradient(r, q, &[(0.0, smooth_core::color::rgb(top)), (1.0, smooth_core::color::rgb(bottom))], false);
+    p.stroke(r, q, 0.6, rim);
+    let (share, round) = if art.square { (0.7, 0.225) } else { (0.76, 0.0) };
+    let k = r.h * share / art.at.w.max(art.at.h);
+    p.image_part(b, art.at, r.center(art.at.w * k, art.at.h * k), r.h * share * round);
+}
+
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
+        Drawn::Tile(b) => tile(p, b, r),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         // Four drops around a point.

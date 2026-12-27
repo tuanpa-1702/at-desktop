@@ -11,7 +11,7 @@ use crate::win::{self, Button, Ev};
 use smooth_core::config::{Bar, Island};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
-use smooth_core::layout::{drop_index, move_item};
+use smooth_core::layout::{drop_index, move_item, move_line};
 use smooth_core::{rect, Rect};
 use smooth_platform::{audio, clipboard, keys, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
@@ -39,6 +39,8 @@ pub enum Grab {
     /// An app being moved along the bar.
     App(String, isize),
     Island(Island),
+    /// The line behind this part of a full bar.
+    Line(usize),
     /// A window hanging on the pointer by its picture.
     Window,
 }
@@ -65,6 +67,7 @@ impl App {
                 if matches!(self.grab, Grab::None) && !self.run.hands_off {
                     if let Some(n) = self.index(h) {
                         self.point(n, None);
+                        self.grip(n, None);
                     }
                 }
             }
@@ -112,8 +115,14 @@ impl App {
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         match &self.grab {
             Grab::None => {
-                self.point(n, Some((x, y)));
+                let line = self.screens[n].line_at(&self.st, x, y).filter(|_| self.shown.menu.is_none());
+                self.grip(n, line);
+                self.point(n, line.is_none().then_some((x, y)));
                 self.point_clip();
+            }
+            Grab::Line(i) => {
+                let i = *i;
+                self.drag_line(n, i, x);
             }
             Grab::Press { slot, place, x: px, y: py, take: Some(id), button: Button::Left, .. } => {
                 if (x - px).hypot(y - py) > TAKE_DRAG {
@@ -344,6 +353,14 @@ impl App {
             return self.let_go();
         }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
+        if let (Button::Left, None, Some(i)) = (button, &self.shown.menu, self.screens[n].line_at(&self.st, x, y)) {
+            self.hide_tip();
+            self.grip(n, Some(i));
+            win::capture(Some(h));
+            self.grab = Grab::Line(i);
+            self.shown.sizing = true;
+            return;
+        }
         self.point(n, Some((x, y)));
         self.hide_tip();
         self.show_focus(None);
@@ -480,6 +497,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Window => self.drop_window(),
+            Grab::Line(_) => self.drop_line(),
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -511,6 +529,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
+            Grab::Line(_) => self.drop_line(),
             Grab::Text(..) => {}
         }
     }
@@ -550,6 +569,7 @@ impl App {
                 }
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
+            Slide::Corner(k) => self.set(|c| c.corners.set(*k, k.most() * v)),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }
@@ -601,6 +621,31 @@ impl App {
         if order != self.st.cfg.bar.order {
             self.set(|c| c.bar.order = order);
         }
+    }
+
+    /// Mark the line under the pointer on screen `n`, or none.
+    fn grip(&mut self, n: usize, line: Option<usize>) {
+        win::size_cursor(line.is_some());
+        for (i, s) in self.screens.iter_mut().enumerate() {
+            let line = line.filter(|_| i == n);
+            if s.grip != line {
+                s.grip = line;
+                self.dirty |= topic::VIEW;
+            }
+        }
+    }
+    fn drag_line(&mut self, n: usize, i: usize, x: f32) {
+        let s = &self.screens[n];
+        let mut widths: Vec<f32> = s.bar.iter().map(|b| b.1.rect.w).collect();
+        move_line(&mut widths, &s.least, i, x);
+        let all: f32 = widths.iter().sum();
+        let shares: Vec<(Island, f32)> = s.bar.iter().map(|b| b.0).zip(widths.iter().map(|w| w / all.max(1.0))).collect();
+        let main = s.m.id == self.st.main;
+        self.set(|c| c.bar.set_shares(main, shares));
+    }
+    fn drop_line(&mut self) {
+        self.shown.sizing = false;
+        self.dirty |= topic::VIEW;
     }
 
     fn wheel(&mut self, h: isize, delta: i32, sx: i32, sy: i32) {
@@ -868,7 +913,7 @@ impl App {
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
         let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
-        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill)).unwrap_or_default();
+        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill).or_else(|| s.island(Island::Status))).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.

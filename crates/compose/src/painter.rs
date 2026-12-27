@@ -431,6 +431,21 @@ impl<'a> Painter<'a> {
             }
         }
     }
+    /// The part `from` of the image, in its pixels, stretched over `a`, with rounded corners.
+    pub fn image_part(&self, b: &Bitmap, from: Rect, a: Rect, radius: f32) {
+        if !self.sees(a) || from.w <= 0.0 || from.h <= 0.0 {
+            return;
+        }
+        let Some(img) = self.upload(b) else { return };
+        let (kx, ky) = (a.w / from.w, a.h / from.h);
+        let transform = Matrix3x2 { M11: kx, M12: 0.0, M21: 0.0, M22: ky, M31: a.x - from.x * kx, M32: a.y - from.y * ky };
+        unsafe {
+            let props = D2D1_BITMAP_BRUSH_PROPERTIES1 { extendModeX: D2D1_EXTEND_MODE_CLAMP, extendModeY: D2D1_EXTEND_MODE_CLAMP, interpolationMode: D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC };
+            if let Ok(br) = self.dc.CreateBitmapBrush(&img, Some(&props), Some(&D2D1_BRUSH_PROPERTIES { opacity: 1.0, transform })) {
+                self.dc.FillRoundedRectangle(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: radius, radiusY: radius }, &br);
+            }
+        }
+    }
     /// The whole image inside `a`, keeping its shape.
     pub fn image_fit(&self, b: &Bitmap, a: Rect, opacity: f32) {
         if !self.sees(a) {

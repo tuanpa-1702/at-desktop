@@ -4,7 +4,7 @@ use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, Island};
-use smooth_core::layout::{fit_apps, grow, row, Item, Placed};
+use smooth_core::layout::{fill, fit_apps, grow, row, Item, Part, Placed};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
 
@@ -76,6 +76,54 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     placed.into_iter().map(place).collect()
 }
 
+/// Where a bar from edge to edge lies.
+pub fn band(st: &State, ctx: Ctx) -> Rect {
+    let y = if st.cfg.bar.edge == Edge::Bottom { ctx.h - MARGIN - bar::PILL_H } else { MARGIN };
+    rect(0.0, y, ctx.w, bar::PILL_H)
+}
+/// The parts of such a bar, and the least each of them needs. Screens other than the main one show the apps, from the
+/// left, and the clock and status at the right. Fills in `ctx.apps` and `ctx.title`.
+pub fn across(st: &State, sh: &Shared, ctx: &mut Ctx) -> (Vec<(Island, Rect)>, Vec<f32>) {
+    /// The shortest a title gets.
+    const SHORT: f32 = 60.0;
+    let order = &st.cfg.bar.order;
+    let mid = order.iter().position(|i| *i == Island::Pill).unwrap_or(0);
+    let n = st.tasks_on(ctx.monitor).len();
+    let apps = |n: usize| 10.0 + bar::SLOT * (n + 1) as f32;
+    let with = |title: f32, i: Island| bar::size(st, sh, Ctx { title, ..*ctx }, i).0;
+    let main = ctx.monitor == st.main;
+    let mut parts: Vec<_> = order
+        .iter()
+        .filter(|i| main || matches!(i, Island::Apps | Island::Status))
+        .map(|&kind| {
+            let (least, all) = if kind == Island::Apps { (apps(n.min(3)), if main { apps(n) } else { ctx.w }) } else { (with(SHORT, kind), with(crate::ui::TITLE, kind)) };
+            Part { kind, least, want: st.cfg.bar.shares_on(main).get(&kind).map_or(all, |s| s * ctx.w) }
+        })
+        .filter(|p| p.kind != Island::Tray || p.least > 0.0)
+        .collect();
+    // Too tight: the widgets furthest from the pill go first.
+    while parts.iter().map(|p| p.least).sum::<f32>() > ctx.w {
+        let far = |i: Island| order.iter().position(|o| *o == i).unwrap_or(mid).abs_diff(mid);
+        let Some(out) = parts.iter().map(|p| p.kind).filter(|i| !i.fixed()).max_by_key(|i| far(*i)) else { break };
+        parts.retain(|p| p.kind != out);
+    }
+    let placed = fill(&parts, ctx.w);
+    for (p, part) in placed.iter().zip(&parts) {
+        match p.kind {
+            // A pixel lost to rounding must not cost an app.
+            Island::Apps => ctx.apps = fit_apps(n, bar::SLOT, apps(0), p.w + 1.0),
+            Island::Pill => ctx.title = SHORT + (p.w - part.least).max(0.0),
+            _ => {}
+        }
+    }
+    let b = band(st, *ctx);
+    let place = |p: &Placed<Island>| {
+        let h = if p.kind == Island::Pill { bar::pill_height(st) } else { b.h };
+        (p.kind, rect(p.x, if st.cfg.bar.edge == Edge::Bottom { b.bottom() - h } else { b.y }, p.w, h))
+    };
+    (placed.iter().map(place).collect(), parts.iter().map(|p| p.least).collect())
+}
+
 /// Keep the whole row clear, even when a notification makes the pill taller.
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
     let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
@@ -113,10 +161,57 @@ mod tests {
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
-        (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
+        (Ctx { title: crate::ui::TITLE, apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
     }
     fn shared() -> Shared {
         Gfx::fonts().unwrap()
+    }
+    #[test]
+    fn a_full_bar_goes_from_edge_to_edge() {
+        let sh = shared();
+        for (w, h) in [(1920.0, 1080.0), (2560.0, 1440.0), (1366.0, 768.0), (800.0, 600.0)] {
+            let (mut ctx, mut st) = screen(w, h);
+            let tight = |st: &State, ctx: &mut Ctx| {
+                let (all, least) = across(st, &sh, ctx);
+                assert_eq!((all[0].1.x, all.last().unwrap().1.right(), all.len()), (0.0, w, least.len()));
+                assert!(all.windows(2).all(|p| p[0].1.right() == p[1].1.x), "{all:?}");
+                all
+            };
+            tight(&st, &mut ctx);
+            // The widths somebody chose are kept.
+            st.cfg.bar.order = vec![Island::Apps, Island::Pill, Island::Status];
+            st.cfg.bar.shares = [(Island::Apps, 0.3), (Island::Pill, 0.35), (Island::Status, 0.35)].into();
+            let all = tight(&st, &mut ctx);
+            if w > 1000.0 {
+                assert!((all[1].1.w - w * 0.35).abs() <= 1.0, "{all:?}");
+            }
+        }
+    }
+    #[test]
+    fn another_screen_shows_apps_and_status() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        (st.main, ctx.monitor) = (1, 2);
+        let (all, least) = across(&st, &sh, &mut ctx);
+        let mut kinds: Vec<_> = all.iter().map(|p| p.0).collect();
+        kinds.sort();
+        assert_eq!(kinds, [Island::Status, Island::Apps]);
+        // The status takes no more than it needs, the apps have the rest.
+        let i = all.iter().position(|p| p.0 == Island::Status).unwrap();
+        assert!((all[i].1.w - least[i]).abs() <= 1.0, "{all:?}");
+        assert_eq!(all[0].1.w + all[1].1.w, 1920.0);
+    }
+    #[test]
+    fn islands_at_rest_are_equally_tall() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(3840.0, 1080.0);
+        st.cfg.bar.order = Island::ALL.iter().copied().filter(|i| *i != Island::Tray).collect();
+        for edge in [Edge::Bottom, Edge::Top] {
+            st.cfg.bar.edge = edge;
+            let all = islands(&st, &sh, &mut ctx, None);
+            assert!(all.len() > 5);
+            assert!(all.iter().all(|(_, r)| (r.y, r.h) == (all[0].1.y, all[0].1.h)), "{all:?}");
+        }
     }
     #[test]
     fn tray_only_takes_space_for_visible_pins() {

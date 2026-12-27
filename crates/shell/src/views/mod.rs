@@ -14,6 +14,7 @@ pub mod widgets;
 use crate::state::*;
 use crate::ui::{Ctx, Ui};
 use smooth_compose::painter::Shared;
+use smooth_core::config::Corners;
 
 /// Parts of the state. A view is painted again only when one of its parts changed.
 pub mod topic {
@@ -184,16 +185,20 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
     t.starts_with('#').then(|| smooth_core::color::Color::parse(t)).flatten()
 }
 
-/// Corner radius of the glass.
-pub fn radius(w: &What, h: f32) -> f32 {
-    match w {
-        What::Island(_) => (h / 2.0).min(24.0),
-        What::Menu(_) => 18.0,
-        What::Carried(_) => 15.0,
-        What::Tip(_) => 11.0,
-        What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
-        _ => 28.0,
-    }
+/// Corner radius of the glass. The smaller kinds keep their share of what is set for the big ones.
+pub fn radius(c: &Corners, w: &What, h: f32) -> f32 {
+    use smooth_core::config::Island as I;
+    let r = match w {
+        What::Island(I::Apps) => c.apps,
+        What::Island(I::Pill) => c.pill,
+        What::Island(_) => c.islands,
+        What::Menu(_) => c.menus,
+        What::Carried(_) => c.menus * 15.0 / 18.0,
+        What::Tip(_) => c.menus * 11.0 / 18.0,
+        What::Widget(_) | What::Weather | What::Windows(_) => c.panels * 24.0 / 28.0,
+        _ => c.panels,
+    };
+    r.min(h / 2.0)
 }
 
 pub fn draw(ui: &mut Ui, w: &What) {
@@ -239,6 +244,20 @@ pub fn body(ui: &mut Ui, w: &What) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_kind_of_glass_has_its_own_corners() {
+        use smooth_core::config::{Corner, Island as I};
+        let mut c = Corners::default();
+        let all = |c: &Corners| {
+            [What::Island(I::Apps), What::Island(I::Pill), What::Island(I::Cpu), What::Home, What::Weather, What::Menu(Menu::Bar), What::Tip(String::new())].map(|w| radius(c, &w, 400.0))
+        };
+        // As it was before they could be set.
+        assert_eq!(all(&c), [24.0, 24.0, 24.0, 28.0, 24.0, 18.0, 11.0]);
+        assert_eq!(radius(&c, &What::Island(I::Pill), 46.0), 23.0);
+        c.set(Corner::Apps, 0.0);
+        c.set(Corner::Panels, 14.0);
+        assert_eq!(all(&c), [0.0, 24.0, 24.0, 14.0, 12.0, 18.0, 11.0]);
+    }
     #[test]
     fn only_the_list_changes_under_the_same_chrome() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };

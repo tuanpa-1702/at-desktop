@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
 
+/// T taskbar is a changed copy of Smooth without releases of its own. Those of Smooth would undo the changes, so nobody looks for them.
+pub const UPDATES: bool = false;
 /// Where releases come from.
 pub const REPO: &str = "fursonek/smooth";
 /// The file of a release that is the program.

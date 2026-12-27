@@ -27,6 +27,50 @@ pub fn row<K: Copy>(items: &[Item<K>], width: f32, gap: f32) -> Vec<Placed<K>> {
     out
 }
 
+/// A part of a bar that goes all the way across: the least it can do with, and what it would like.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Part<K> {
+    pub kind: K,
+    pub least: f32,
+    pub want: f32,
+}
+
+/// Parts side by side, without gaps, that fill `width` exactly. What is left over goes to all of them in
+/// proportion, and what is missing comes from those that have more than they need.
+pub fn fill<K: Copy>(parts: &[Part<K>], width: f32) -> Vec<Placed<K>> {
+    let want = |p: &Part<K>| p.want.max(p.least);
+    let (all, least) = parts.iter().fold((0.0, 0.0), |a, p| (a.0 + want(p), a.1 + p.least));
+    let share = |p: &Part<K>| {
+        if all < width {
+            want(p) * width / all
+        } else if least < width {
+            p.least + (want(p) - p.least) * (width - least) / (all - least)
+        } else {
+            p.least * width / least
+        }
+    };
+    let mut end = 0.0f32;
+    let mut out = Vec::with_capacity(parts.len());
+    for p in parts {
+        let x = end.round();
+        end += share(p);
+        out.push(Placed { kind: p.kind, x, w: end.round() - x });
+    }
+    out
+}
+
+/// Move the line behind part `at` to `x`: what one neighbour gains the other one loses, down to the least it needs.
+pub fn move_line(widths: &mut [f32], least: &[f32], at: usize, x: f32) {
+    if at + 1 >= widths.len() || least.len() != widths.len() {
+        return;
+    }
+    let left: f32 = widths[..at].iter().sum();
+    let both = widths[at] + widths[at + 1];
+    let low = least[at].min(both);
+    widths[at] = (x - left).clamp(low, (both - least[at + 1]).max(low));
+    widths[at + 1] = both - widths[at];
+}
+
 /// One island of a row takes a different width and the others make room for it. `hold` says which
 /// point of it stays where it was: 0 is the left edge, 1 the right one. Who no longer fits is left out.
 pub fn grow<K: Copy + PartialEq>(row: &[Placed<K>], who: K, w: f32, hold: f32, width: f32, gap: f32, margin: f32) -> Vec<Placed<K>> {
@@ -138,6 +182,39 @@ mod tests {
             assert!((p[0].x - (1920.0 - last.x - last.w)).abs() <= 1.0, "{p:?}");
         }
     }
+    #[test]
+    fn a_full_bar_has_no_gaps() {
+        let p = |kind, least, want| Part { kind, least, want };
+        for (parts, w) in [
+            (vec![p('a', 100.0, 300.0), p('p', 80.0, 200.0), p('s', 150.0, 150.0)], 1001.0),
+            (vec![p('a', 100.0, 900.0), p('p', 80.0, 300.0), p('s', 150.0, 0.0)], 700.0),
+            (vec![p('a', 400.0, 0.0), p('s', 350.0, 0.0)], 500.0),
+        ] {
+            let r = fill(&parts, w);
+            assert_eq!((r[0].x, r.last().map(|l| l.x + l.w)), (0.0, Some(w)));
+            assert!(r.windows(2).all(|t| t[0].x + t[0].w == t[1].x), "{r:?}");
+            if parts.iter().map(|p| p.least).sum::<f32>() <= w {
+                assert!(r.iter().zip(&parts).all(|(r, p)| r.w >= p.least - 1.0), "{r:?}");
+            }
+        }
+        // Widths that add up stay as they are.
+        assert_eq!(fill(&[p('a', 10.0, 640.0), p('s', 10.0, 360.0)], 1000.0).iter().map(|p| p.w).collect::<Vec<_>>(), [640.0, 360.0]);
+    }
+    #[test]
+    fn a_line_moves_between_two_neighbours() {
+        let least = [100.0, 80.0, 150.0];
+        let moved = |at, x| {
+            let mut w = [300.0, 200.0, 500.0];
+            move_line(&mut w, &least, at, x);
+            w
+        };
+        assert_eq!(moved(0, 350.0), [350.0, 150.0, 500.0]);
+        assert_eq!(moved(0, -50.0), [100.0, 400.0, 500.0]);
+        assert_eq!(moved(0, 900.0), [420.0, 80.0, 500.0]);
+        assert_eq!(moved(1, 700.0), [300.0, 400.0, 300.0]);
+        assert_eq!(moved(2, 700.0), [300.0, 200.0, 500.0], "there is no line behind the last one");
+    }
+
     #[test]
     fn neighbours_step_back_from_the_one_that_grows() {
         let r = row(&[it('s', 200.0), it('p', 200.0), it('a', 300.0)], 1200.0, 8.0);

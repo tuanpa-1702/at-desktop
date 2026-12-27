@@ -11,7 +11,8 @@ use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
 use smooth_core::{rect, Rect};
 
-pub const H: f32 = 40.0;
+/// Every island is as tall as the pill at rest.
+pub const H: f32 = PILL_H;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
 /// The sprite of the mark, among those of the apps.
@@ -66,12 +67,20 @@ pub fn pill_height(st: &State) -> f32 {
         _ => PILL_H,
     }
 }
+/// Where the content starts when there is more room than it needs: it stays in the middle. The few apps of
+/// another screen begin at its left edge instead.
+pub fn inset(st: &State, sh: &Shared, ctx: Ctx, i: Island, w: f32) -> f32 {
+    if i == Island::Apps && st.cfg.bar.full_width && ctx.monitor != st.main {
+        return 0.0;
+    }
+    ((w - size(st, sh, ctx, i).0) / 2.0).floor().max(0.0)
+}
 pub fn draw(ui: &mut Ui, i: Island) {
     let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
     let sh = ui.p.shared();
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, a.h / 2.0, whole.1);
+        let s = ui.spot(a, &whole.0, if st.cfg.bar.full_width { 10.0 } else { a.h / 2.0 }, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
@@ -82,7 +91,8 @@ pub fn draw(ui: &mut Ui, i: Island) {
             _ => None,
         };
     }
-    island(&mut Flow { ui: Some(ui), sh, c, x: 0.0, h }, st, ctx, i);
+    let x = inset(st, sh, ctx, i, ui.p.area().w);
+    island(&mut Flow { ui: Some(ui), sh, c, x, h }, st, ctx, i);
 }
 
 /// What an island says, in words.
@@ -226,6 +236,21 @@ pub fn volume_glyph(st: &State) -> char {
         _ => g::VOLUME[3],
     }
 }
+/// A battery in the thin lines and the height of the signs for the network and the sound next to it.
+fn battery(ui: &Ui, r: Rect, percent: u8, plugged: bool, col: Color) {
+    const LINE: f32 = 0.9;
+    let a = r.center(19.0, 10.0);
+    let body = rect(a.x, a.y, 16.8, a.h);
+    ui.p.stroke(body, 2.8, LINE, col);
+    ui.p.fill(rect(body.right() + 0.8, a.cy() - 1.7, 1.2, 3.4), 0.6, col);
+    let room = body.inset(LINE + 1.0, LINE + 1.0);
+    let level = rect(room.x, room.y, (room.w * percent.min(100) as f32 / 100.0).max(1.5), room.h);
+    // The sign for charging has to stand out from what is behind it.
+    ui.p.fill(level, 1.2, if plugged { col.alpha(0.18) } else { col });
+    if plugged {
+        ui.p.icon(g::BOLT, body, 9.0, col);
+    }
+}
 pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     let i = (b.percent as usize + 5) / 10;
     if b.plugged {
@@ -264,7 +289,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
     match i {
-        Island::Pill => return pill(f, st),
+        Island::Pill => return pill(f, st, ctx),
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
@@ -305,14 +330,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
                 if let Some(b) = &st.battery {
                     f.gap(8.0);
-                    f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
-                    f.gap(3.0);
-                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
+                    let col = if b.percent <= 10 && !b.plugged { c.bad } else { c.text };
+                    f.add(19.0, |ui, r| battery(ui, r, b.percent, b.plugged, col));
+                    f.gap(5.0);
+                    f.sized(&smooth_core::i18n::percent(b.percent), "88%", 13.5, 600, c.text);
                 }
             });
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.5, 600, c.text);
                 f.gap(7.0);
                 f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
             });
@@ -321,6 +347,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         }
         _ => {}
     }
+    let from = f.x;
     f.gap(10.0);
     match i {
         Island::Memory => {
@@ -377,7 +404,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let cfg = &st.cfg.ai;
             if cfg.detail == Detail::Rings && on_bar(st).next().is_some() {
                 // One small thing, quiet until a limit is nearly used up. The rest is a click away.
-                f.x = (f.h - 24.0) / 2.0;
+                f.x = from + (f.h - 24.0) / 2.0;
                 f.add(24.0, |ui, r| {
                     for (i, (_, w)) in on_bar(st).take(3).enumerate() {
                         let v = w.used / 100.0;
@@ -429,12 +456,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
         }
         Island::Wallpaper => {
-            f.x = 5.0;
+            f.x = from + 5.0;
             f.add(74.0, |ui, r| {
                 let r = r.inset(0.0, 5.0);
+                // In step with the corners of the island around it.
+                let q = (st.cfg.corners.islands - 5.0).clamp(0.0, r.h / 2.0);
                 match &st.wallpaper {
-                    Some(b) => ui.p.image(b, r, r.h / 2.0, 1.0),
-                    None => ui.p.fill(r, r.h / 2.0, c.track),
+                    Some(b) => ui.p.image(b, r, q, 1.0),
+                    None => ui.p.fill(r, q, c.track),
                 }
             });
             f.gap(5.0);
@@ -483,6 +512,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
             let icon = rect(r.cx() - icon / 2.0, r.cy() - icon / 2.0 - 1.0, icon, icon);
             let key = st.cfg.bar.icons.get(&t.id).unwrap_or(&t.id);
             let draw = match ui.st.icon(key) {
+                Some(b) if st.cfg.bar.tiles => Drawn::Tile(b),
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
@@ -552,7 +582,7 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
-fn pill(f: &mut Flow, st: &State) {
+fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     match st.pill() {
         Pill::Idle => {
@@ -594,13 +624,13 @@ fn pill(f: &mut Flow, st: &State) {
             f.add(30.0, |ui, r| {
                 let r = r.center(30.0, 30.0);
                 match &st.cover {
-                    Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
+                    Some(k) => ui.p.image(&k.1, r, st.cfg.corners.pill.min(9.0), 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
                 }
             });
             f.gap(10.0);
             let w = f.sh.measure(&t.title, 13.0, 600, None).0.max(f.sh.measure(&t.artist, 11.5, 400, None).0).ceil() + 2.0;
-            let shown = w.clamp(60.0, 210.0);
+            let shown = w.clamp(60.0, ctx.title.max(60.0));
             f.add(shown, |ui, r| {
                 let full = ui.p.measure(&t.title, 13.0, 600);
                 let (title, artist) = if t.artist.is_empty() { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
@@ -777,6 +807,18 @@ mod tests {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let st = State::new(Default::default(), look);
         assert!(matches!(whole(&st, Island::ShowDesktop), Some((_, Act::ShowDesktop))));
+    }
+
+    #[test]
+    fn apps_of_another_screen_begin_at_the_left() {
+        use super::*;
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        (st.main, st.cfg.bar.full_width) = (1, true);
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let at = |i, monitor| inset(&st, &sh, Ctx { title: TITLE, apps: 0, monitor, w: 1920.0, h: 1080.0 }, i, 1000.0);
+        assert!(at(Island::Apps, 1) > 100.0 && at(Island::Status, 2) > 100.0);
+        assert_eq!(at(Island::Apps, 2), 0.0);
     }
 
     #[test]

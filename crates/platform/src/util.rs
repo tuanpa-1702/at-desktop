@@ -41,7 +41,8 @@ pub fn data_dir() -> PathBuf {
         return p.into();
     }
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join(smooth_core::APP)
+    // The folder of Smooth, on purpose: its settings carry over, and the two never run at the same time.
+    base.join("Smooth")
 }
 
 pub fn now() -> i64 {

@@ -3,6 +3,27 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 1.0.0
+
+The first release of T taskbar, a modified version of Smooth 0.6.0.
+
+### New
+
+- **Full width:** one background from edge to edge, with lines between the parts. Drag a line to change the widths.
+- **Tiles:** every app icon sits in a rounded square of the same size.
+- **Corner rounding** can be set for the apps, the pill, the other islands, panels and menus.
+- **Another screen** shows the apps that are open on it, from the left, with weather, network, sound, battery and clock.
+- A new icon.
+
+### Changed
+
+- The program is called T taskbar, and its file `Ttaskbar.exe`.
+- All islands are equally tall.
+- The date and the battery percentage are as bold as the time, and the battery has a sign in thin lines.
+- It does not look for updates.
+
+# Smooth, up to the version T taskbar is based on
+
 ## 0.6.0
 
 ### New

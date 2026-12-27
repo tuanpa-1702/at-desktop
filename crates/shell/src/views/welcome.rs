@@ -87,9 +87,10 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, sub: &str) {
 }
 /// The mark of the app: four drops around a point.
 pub fn mark(ui: &Ui, r: Rect) {
-    let c = ui.c;
-    let (s, gap) = (r.w * 0.46, r.w * 0.08);
-    for (i, col) in [c.accent, c.accent.mix(c.text, 0.55), c.accent.mix(c.text, 0.55), c.accent].into_iter().enumerate() {
-        ui.p.fill(rect(r.x + (i % 2) as f32 * (s + gap), r.y + (i / 2) as f32 * (s + gap), s, s), s * 0.38, col);
-    }
+    use smooth_core::color::{rgb, Color};
+    // The icon of the program: a screen with the bar at its lower edge.
+    let at = |x: f32, y: f32, w: f32, h: f32| rect(r.x + r.w * x, r.y + r.h * y, r.w * w, r.h * h);
+    ui.p.fill_gradient(r, r.w * 0.25, &[(0.0, rgb(0x6fade4)), (1.0, rgb(0x4271b7))], false);
+    ui.p.stroke(at(0.19, 0.22, 0.62, 0.56), r.w * 0.13, r.w * 0.07, Color::WHITE);
+    ui.p.fill(at(0.32, 0.56, 0.36, 0.09), r.w * 0.045, Color::WHITE);
 }

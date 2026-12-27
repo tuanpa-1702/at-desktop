@@ -58,6 +58,21 @@ choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
+choice!(
+    /// What has corners of its own to be set.
+    Corner { Apps, Pill, Islands, Panels, Menus }
+);
+
+impl Corner {
+    /// The roundest it gets, in units of the interface. An island is a full pill well before that.
+    pub fn most(self) -> f32 {
+        match self {
+            Corner::Panels => 36.0,
+            _ => 24.0,
+        }
+    }
+}
+
 impl Size {
     pub fn factor(self) -> f32 {
         match self {
@@ -134,6 +149,7 @@ impl Island {
 pub struct Config {
     pub general: General,
     pub look: Look,
+    pub corners: Corners,
     pub bar: Bar,
     pub home: Home,
     pub weather: WeatherCfg,
@@ -180,6 +196,40 @@ pub struct Look {
     pub album_colour: bool,
 }
 
+/// Corner radii of the glass, in units of the interface. 0 is square.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Corners {
+    pub apps: f32,
+    pub pill: f32,
+    /// Every island but the two above.
+    pub islands: f32,
+    pub panels: f32,
+    pub menus: f32,
+}
+
+impl Corners {
+    pub fn get(&self, c: Corner) -> f32 {
+        match c {
+            Corner::Apps => self.apps,
+            Corner::Pill => self.pill,
+            Corner::Islands => self.islands,
+            Corner::Panels => self.panels,
+            Corner::Menus => self.menus,
+        }
+    }
+    pub fn set(&mut self, c: Corner, to: f32) {
+        let to = if to.is_finite() { to.clamp(0.0, c.most()).round() } else { Corners::default().get(c) };
+        *match c {
+            Corner::Apps => &mut self.apps,
+            Corner::Pill => &mut self.pill,
+            Corner::Islands => &mut self.islands,
+            Corner::Panels => &mut self.panels,
+            Corner::Menus => &mut self.menus,
+        } = to;
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Bar {
@@ -188,6 +238,12 @@ pub struct Bar {
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
+    /// One background from edge to edge, with lines between the parts instead of islands.
+    pub full_width: bool,
+    /// How much of a full bar each part takes, 0-1, once a line was moved.
+    pub shares: BTreeMap<Island, f32>,
+    /// The same on the other screens, which show fewer apps.
+    pub side_shares: BTreeMap<Island, f32>,
     /// Open panels beside the bar without moving its islands.
     pub floating_panels: bool,
     pub hide: Hide,
@@ -195,6 +251,8 @@ pub struct Bar {
     pub reserve_space: bool,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
+    /// Every app icon in a rounded square of the same size.
+    pub tiles: bool,
     pub magnify: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
@@ -223,6 +281,20 @@ impl Bar {
 }
 
 impl Bar {
+    /// A full bar has no islands that could grow.
+    pub fn floats(&self) -> bool {
+        self.floating_panels || self.full_width
+    }
+    pub fn shares_on(&self, main: bool) -> &BTreeMap<Island, f32> {
+        if main {
+            &self.shares
+        } else {
+            &self.side_shares
+        }
+    }
+    pub fn set_shares(&mut self, main: bool, all: impl IntoIterator<Item = (Island, f32)>) {
+        if main { &mut self.shares } else { &mut self.side_shares }.extend(all);
+    }
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
 }
@@ -335,6 +407,11 @@ impl Default for Look {
         }
     }
 }
+impl Default for Corners {
+    fn default() -> Self {
+        Self { apps: 24.0, pill: 24.0, islands: 24.0, panels: 28.0, menus: 18.0 }
+    }
+}
 impl Default for Bar {
     fn default() -> Self {
         use Island::*;
@@ -343,10 +420,14 @@ impl Default for Bar {
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
+            full_width: false,
+            shares: BTreeMap::new(),
+            side_shares: BTreeMap::new(),
             floating_panels: false,
             hide: Hide::Never,
             reserve_space: true,
             icon_size: 26.0,
+            tiles: true,
             magnify: true,
             middle_click_closes: false,
             labels: true,
@@ -427,6 +508,7 @@ impl Config {
         let mut c = Config {
             general: section(&t, "general"),
             look: section(&t, "look"),
+            corners: section(&t, "corners"),
             bar: section(&t, "bar"),
             home: section(&t, "home"),
             weather: section(&t, "weather"),
@@ -457,6 +539,12 @@ impl Config {
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        for shares in [&mut self.bar.shares, &mut self.bar.side_shares] {
+            shares.retain(|_, s| (0.0..=1.0).contains(s));
+        }
+        for c in Corner::ALL {
+            self.corners.set(*c, self.corners.get(*c));
+        }
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
@@ -551,6 +639,26 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn corners_are_kept_and_clamped() {
+        assert_eq!(Config::parse("[look]\ntint = 0.5\n").corners, Corners::default());
+        let mut c = Config::parse("[corners]\napps = 6\npill = -3.0\nislands = 900.0\npanels = nan\nmenus = \"round\"\n");
+        assert_eq!(c.corners, Corners { apps: 6.0, pill: 0.0, islands: 24.0, ..Corners::default() });
+        for (i, k) in Corner::ALL.iter().enumerate() {
+            c.corners.set(*k, i as f32 + 0.4);
+            assert_eq!(c.corners.get(*k), i as f32);
+        }
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn widths_of_a_full_bar_are_kept() {
+        let mut c = Config::parse("[bar]\nfull_width = true\n[bar.shares]\napps = 0.5\nscreen-time = 7.0\npill = nan\n");
+        assert_eq!(c.bar.shares, BTreeMap::from([(Island::Apps, 0.5)]));
+        assert!(c.bar.floats() && !c.bar.floating_panels);
+        c.bar.set_shares(false, [(Island::ShowDesktop, 0.25)]);
+        assert!(c.bar.shares_on(false).len() == 1 && !c.bar.shares_on(true).contains_key(&Island::ShowDesktop));
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
     #[test]
     fn values_are_clamped() {

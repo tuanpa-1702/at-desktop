@@ -1,9 +1,14 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="The T taskbar icon"></p>
 <h1 align="center">T taskbar</h1>
+<p align="center"><b>English</b> | <a href="README.vi.md">Tiếng Việt</a></p>
 <p align="center">A light replacement for the Windows 11 taskbar: edge to edge, every icon in the same rounded tile, and parts you can resize.</p>
-<p align="center"><a href="https://github.com/tuanpa-1702/t-taskbar/releases/latest"><b>Download</b></a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center"><a href="https://github.com/tuanpa-1702/t-taskbar/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![The bar across the whole screen](docs/images/taskbar.png)
+
+![The apps, each in a tile of the same size](docs/images/taskbar-apps.png)
+
+![Memory, processor, weather, network, sound, battery and clock](docs/images/taskbar-status.png)
 
 ## What it does
 

@@ -1,9 +1,14 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="Biểu tượng T taskbar"></p>
 <h1 align="center">T taskbar</h1>
+<p align="center"><a href="README.md">English</a> | <b>Tiếng Việt</b></p>
 <p align="center">Thanh taskbar gọn nhẹ thay cho taskbar của Windows 11: chạy hết chiều ngang, biểu tượng trong khung bo góc, tự chia chiều rộng từng phần.</p>
-<p align="center"><a href="https://github.com/tuanpa-1702/t-taskbar/releases/latest"><b>Tải về</b></a> · <a href="README.md">English</a> · <a href="CHANGELOG.md">Có gì mới</a></p>
+<p align="center"><a href="https://github.com/tuanpa-1702/t-taskbar/releases/latest"><b>Tải về</b></a> · <a href="CHANGELOG.md">Có gì mới</a></p>
 
 ![Taskbar chạy hết chiều ngang màn hình](docs/images/taskbar.png)
+
+![Các ứng dụng, mỗi biểu tượng trong một ô cùng cỡ](docs/images/taskbar-apps.png)
+
+![RAM, CPU, thời tiết, mạng, âm thanh, pin và giờ](docs/images/taskbar-status.png)
 
 ## Tính năng
 

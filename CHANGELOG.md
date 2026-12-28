@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 1.1.0
+
+### New
+
+- The wave that runs through the apps under the pointer is twice as high, and Settings → Bar → Apps → "Wave height" sets how high.
+
 ## 1.0.1
 
 ### Fixed

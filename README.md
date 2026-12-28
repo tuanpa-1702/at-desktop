@@ -15,6 +15,7 @@
 - **One bar from edge to edge**, with a line between its parts. Drag a line to change the widths; they are kept separately for the main screen and the others.
 - **Even icons:** every app sits in a rounded square of the same size, as on a Mac.
 - **Corner rounding** for each kind of element, from square to fully round.
+- **Wave:** apps rise as the pointer passes over them, as high as you like.
 - **Several screens:** another screen shows the apps that are open on it, from the left, with weather, network, sound, battery and clock.
 - **Start and search**, Alt+Tab, quick settings, a music player, calendar, to-dos, timers and what you copied.
 - **16 languages.**
@@ -62,6 +63,7 @@ Needs Windows 11 on x64. It has run on build 26300.
 | A bar on every screen | *Settings → Bar → On every screen* |
 | Tiles behind icons, and their size | *Settings → Bar → Apps* |
 | Corner rounding | *Settings → Appearance → Corner rounding* |
+| Height of the wave | *Settings → Bar → Apps → Wave height* |
 
 Settings live in `%LOCALAPPDATA%\Smooth`, shared with Smooth, so only one of the two runs at a time.
 

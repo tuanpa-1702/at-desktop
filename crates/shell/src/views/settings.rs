@@ -297,6 +297,15 @@ fn rows(l: &mut List, p: Page) {
             }
             l.toggle(tr("Icons in rounded squares"), "", cfg.bar.tiles, |c| c.bar.tiles ^= true);
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            if cfg.bar.magnify {
+                if let Some(q) = l.row(tr("Wave height"), tr("How far icons rise under the pointer"), 250.0) {
+                    let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                    let v = (cfg.bar.wave - Bar::WAVE_MIN) / (Bar::WAVE_MAX - Bar::WAVE_MIN);
+                    l.ui.slider(slider, v, None, tr("Wave height"), Slide::Wave);
+                    let color = l.ui.c.text;
+                    l.ui.right(&format!("{} px", cfg.bar.wave as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                }
+            }
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();

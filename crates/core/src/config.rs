@@ -254,6 +254,8 @@ pub struct Bar {
     /// Every app icon in a rounded square of the same size.
     pub tiles: bool,
     pub magnify: bool,
+    /// How far the app under the pointer rises, in units of the interface.
+    pub wave: f32,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub disk: DiskShows,
@@ -297,6 +299,13 @@ impl Bar {
     }
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
+    pub const WAVE: f32 = 26.0;
+    pub const WAVE_MIN: f32 = 4.0;
+    pub const WAVE_MAX: f32 = 48.0;
+    /// The room the wave needs above the apps.
+    pub fn crest(&self) -> f32 {
+        if self.magnify { self.wave } else { 0.0 }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -429,6 +438,7 @@ impl Default for Bar {
             icon_size: 26.0,
             tiles: true,
             magnify: true,
+            wave: Bar::WAVE,
             middle_click_closes: false,
             labels: true,
             disk: DiskShows::Free,
@@ -539,6 +549,7 @@ impl Config {
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        self.bar.wave = if self.bar.wave.is_finite() { self.bar.wave.clamp(Bar::WAVE_MIN, Bar::WAVE_MAX).round() } else { Bar::WAVE };
         for shares in [&mut self.bar.shares, &mut self.bar.side_shares] {
             shares.retain(|_, s| (0.0..=1.0).contains(s));
         }
@@ -576,6 +587,14 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn the_wave_has_limits() {
+        for (text, high) in [("", 26.0), ("wave = 40", 40.0), ("wave = 900.0", 48.0), ("wave = -3.0", 4.0), ("wave = nan", 26.0), ("wave = \"high\"", 26.0)] {
+            assert_eq!(Config::parse(&format!("[bar]\n{text}\n")).bar.crest(), high, "{text}");
+        }
+        assert_eq!(Config::parse("[bar]\nmagnify = false\nwave = 40.0").bar.crest(), 0.0);
     }
 
     #[test]

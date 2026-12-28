@@ -40,8 +40,14 @@ fn strip(i: i32, total: f32, k: f32) -> (f32, f32) {
 fn tile(k: f32) -> f32 {
     (TILE * k).round() / k
 }
-/// How much an icon grows right under the pointer.
-const GROWTH: f32 = 1.4;
+/// How much an icon grows right under the pointer. With more, it would cover its neighbours.
+const GROWTH: f32 = 0.4;
+/// How much a picture of height `h` grows to rise by `rise` at its top, and how far below that top
+/// the point is that stays. A picture that has grown enough goes up as a whole: it grows from a point under its foot.
+fn swell(h: f32, rise: f32) -> (f32, f32) {
+    let more = (rise / h.max(1.0)).min(GROWTH);
+    (more, if more > 0.0 { rise / more } else { h })
+}
 
 pub fn px(r: Rect, k: f32) -> Rect {
     let (x, y) = ((r.x * k).round(), (r.y * k).round());
@@ -495,9 +501,11 @@ impl Page {
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
-                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: self.ground(cx, r.h), Z: 0.0 })?;
+                        let (more, root) = swell(r.h, cx.st.cfg.bar.wave * k);
+                        let root = if cx.st.cfg.bar.edge == Edge::Bottom { root } else { r.h - root };
+                        holder.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: root, Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 92.0 * k, GROWTH)?;
+                            cx.lens.attach(&holder.cast()?, 92.0 * k, 1.0 + more)?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {
@@ -890,6 +898,18 @@ impl Surface {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_wave_is_as_high_as_it_was_set() {
+        for h in [16.0, 26.0, 32.0, 48.0] {
+            for rise in [4.0, 13.0, 26.0, 48.0] {
+                let (more, root) = swell(h, rise);
+                assert!((more * root - rise).abs() < 0.01, "the top");
+                // It never sinks into the bar, and leaves its neighbours in sight.
+                assert!(more <= GROWTH && more * (root - h) > -0.01);
+            }
+        }
+        assert_eq!(swell(32.0, 0.0), (0.0, 32.0));
+    }
     #[test]
     fn strips_meet_without_sharing_a_pixel() {
         for screen in [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 3.0] {

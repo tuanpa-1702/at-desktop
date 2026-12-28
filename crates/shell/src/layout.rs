@@ -126,7 +126,7 @@ pub fn across(st: &State, sh: &Shared, ctx: &mut Ctx) -> (Vec<(Island, Rect)>, V
 
 /// Keep the whole row clear, even when a notification makes the pill taller.
 pub fn popover(st: &State, ctx: Ctx, from: Rect, size: (f32, f32)) -> Rect {
-    let gap = if st.cfg.bar.magnify { 16.0 } else { 10.0 };
+    let gap = if st.cfg.bar.magnify { st.cfg.bar.crest().max(16.0) } else { 10.0 };
     let inset = MARGIN + bar::pill_height(st) + gap;
     let w = size.0.min((ctx.w - 2.0 * MARGIN).max(1.0));
     let h = size.1.min((ctx.h - inset - MARGIN).max(1.0));

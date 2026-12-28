@@ -15,6 +15,7 @@
 - **Nền liền hết chiều ngang**, các phần ngăn nhau bằng vạch đứng. Kéo vạch sang trái hoặc phải để đổi chiều rộng; tỉ lệ được lưu riêng cho màn hình chính và màn hình phụ.
 - **Biểu tượng đồng đều:** mỗi ứng dụng nằm trong một ô vuông bo góc cùng cỡ, kiểu macOS.
 - **Chỉnh độ bo góc** cho từng thành phần, từ vuông đến tròn hẳn.
+- **Hiệu ứng lướt sóng:** ứng dụng nhô lên khi chuột lướt qua, chỉnh được độ cao.
 - **Nhiều màn hình:** màn hình phụ hiện ứng dụng đang mở trên đó, căn trái, cùng thời tiết, mạng, âm thanh, pin và giờ.
 - **Start và tìm kiếm**, Alt+Tab, cài đặt nhanh, trình phát nhạc, lịch, việc cần làm, hẹn giờ, danh sách đã sao chép.
 - **16 ngôn ngữ**, có tiếng Việt.
@@ -62,6 +63,7 @@ Cần Windows 11 bản x64. Đã chạy trên bản dựng 26300.
 | Hiện trên mọi màn hình | *Settings → Bar → On every screen* |
 | Bật hoặc tắt khung biểu tượng, đổi cỡ | *Settings → Bar → Apps* |
 | Chỉnh độ bo góc | *Settings → Appearance → Corner rounding* |
+| Độ cao của sóng | *Settings → Bar → Apps → Wave height* |
 
 Cài đặt nằm trong `%LOCALAPPDATA%\Smooth`, dùng chung với Smooth, nên mỗi lúc chỉ chạy được một trong hai ứng dụng.
 

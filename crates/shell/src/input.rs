@@ -570,6 +570,7 @@ impl App {
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::Corner(k) => self.set(|c| c.corners.set(*k, k.most() * v)),
+            Slide::Wave => self.set(|c| c.bar.wave = (Bar::WAVE_MIN + (Bar::WAVE_MAX - Bar::WAVE_MIN) * v).round()),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }
     }

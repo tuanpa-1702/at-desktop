@@ -321,6 +321,18 @@ impl Glass {
         let (ax, ay) = self.anchor.get();
         Shape { rect: rect(px - w * ax, py - h * ay, w, h), radius: r }
     }
+    /// Say once more where it is, unless it is still moving. See `Carrier::settle`.
+    pub fn settle(&self, now: Instant) -> Result<()> {
+        for (n, v) in NAMES.iter().zip(self.values.borrow().iter()).filter(|(_, v)| v.settled(now)) {
+            put(&self.props, n, v.target())?;
+        }
+        if self.visible() && !self.pressed.get() {
+            put(&self.root, h!("Offset.Y"), self.lifted.get())?;
+            fade(&self.root, None, 1.0, Duration::ZERO, Duration::ZERO)?;
+            scale(&self.root, None, 1.0, None, Duration::ZERO)?;
+        }
+        Ok(())
+    }
     /// How long until nothing of it is more than a pixel from where it belongs.
     pub fn left(&self, now: Instant) -> Duration {
         self.values.borrow().iter().map(|v| v.left(now, 1.0)).max().unwrap_or_default()

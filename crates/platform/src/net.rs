@@ -10,6 +10,7 @@ use windows::Devices::Radios::*;
 use windows::Networking::Connectivity::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::WiFi::*;
+use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Wifi {
@@ -43,6 +44,9 @@ pub struct Net {
     pub scanning: bool,
     /// Windows wants the location permission before it lists networks.
     pub blocked: bool,
+    /// Whoever manages this computer has switched location off, so the user cannot allow it.
+    /// Then only the list of Windows itself shows networks.
+    pub barred: bool,
     /// The network that could not be joined last time.
     pub failed: Option<String>,
     pub devices: Vec<Bluetooth>,
@@ -329,6 +333,11 @@ fn paired() -> Vec<Bluetooth> {
     out
 }
 
+fn barred() -> bool {
+    // Up to 23H2 the list needs no permission.
+    crate::util::build() >= 26100 && crate::util::reg_u32(HKEY_LOCAL_MACHINE, r"SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors", "DisableLocation") == Some(1)
+}
+
 pub fn start(post: Post<Net>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
@@ -398,6 +407,7 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 _ => {}
             }
             status(&mut net);
+            net.barred = barred();
             let on = |k| radio(k).map(|r| r.State().is_ok_and(|s| s == RadioState::On));
             (net.wifi, net.bluetooth) = (on(RadioKind::WiFi), on(RadioKind::Bluetooth));
             if net.wifi != Some(true) {

@@ -33,6 +33,8 @@ use windows::core::Result;
 use windows::Win32::System::WinRT::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
+/// By then the bar has come out, however far it had to go.
+const SETTLED: u64 = 1500;
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
@@ -45,6 +47,8 @@ pub enum Tick {
     /// Is anything covering a screen?
     Look,
     Cover,
+    /// What came back to the screen is in its place by now.
+    Settle,
     Tip,
     /// The pointer left a preview.
     Unhover,
@@ -610,9 +614,18 @@ impl App {
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
+                // Explorer says when it moves things, but not always, and maybe while it still does.
+                for s in &mut self.screens {
+                    s.check_strip(&self.st);
+                }
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
+            Tick::Settle => {
+                for s in &self.screens {
+                    let _ = s.settle(&self.st, self.motion);
+                }
+            }
             Tick::Calm => {
                 let (gone, again) = self.st.attention.settle(Instant::now());
                 if gone {
@@ -795,6 +808,10 @@ impl App {
                 self.screen_time();
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
+                if on {
+                    self.after(Tick::Look, 0);
+                    self.later(Tick::Settle, SETTLED);
+                }
             }
             Ev::Power => {
                 if self.power() {
@@ -1270,6 +1287,7 @@ impl App {
             let now = self.monitors();
             now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
         };
+        self.later(Tick::Settle, SETTLED);
         if same {
             if self.gfx.recover() {
                 for s in &mut self.screens {
@@ -1461,6 +1479,10 @@ impl App {
     /// Step aside on screens where something covers everything; respect the Start and switcher preferences in games.
     pub fn look_around(&mut self) {
         let foreground = wins::foreground();
+        // The lock screen is no video: nobody sees the bar leave or come back, and it might get stuck on the way.
+        if !self.visible || wins::is_lock_screen(foreground) {
+            return;
+        }
         // Start takes focus from the game. Keep checking the window it will return to.
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let mut covered: Vec<isize> = vec![];
@@ -1515,6 +1537,9 @@ impl App {
     }
     /// Show as much of the bar on each screen as is wanted there.
     pub fn aside(&mut self) {
+        if !self.visible {
+            return;
+        }
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
@@ -1544,6 +1569,7 @@ impl App {
             if s.side != side {
                 let from = self.along(&self.screens[n]);
                 self.screens[n].step_aside(&self.st, self.motion, side, from);
+                self.later(Tick::Settle, SETTLED);
                 self.dirty |= topic::CLOCK;
             }
             if pointed {

@@ -103,7 +103,11 @@ pub fn reg_text(root: HKEY, path: &str, name: &str) -> Option<String> {
 }
 /// Live host backdrop blur requires Windows 11 (build 22000+).
 pub fn win11() -> bool {
-    reg_text(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber").and_then(|s| s.parse::<u32>().ok()).is_some_and(|b| b >= 22000)
+    build() >= 22000
+}
+/// Of Windows; 0 if it does not say.
+pub fn build() -> u32 {
+    reg_text(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber").and_then(|s| s.parse().ok()).unwrap_or(0)
 }
 pub fn reg_set_text(root: HKEY, path: &str, name: &str, value: &str) -> Result<()> {
     let v: Vec<u16> = value.encode_utf16().chain([0]).collect();

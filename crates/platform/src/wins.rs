@@ -348,6 +348,10 @@ pub fn close(h: isize) {
 pub fn hung(h: isize) -> bool {
     unsafe { IsHungAppWindow(hwnd(h)).as_bool() }
 }
+/// What Windows shows while the computer is locked, before it asks for the password.
+pub fn is_lock_screen(h: isize) -> bool {
+    h != 0 && crate::util::process_path(pid(hwnd(h))).is_some_and(|p| p.to_lowercase().ends_with("\\lockapp.exe"))
+}
 /// The process that draws the desktop.
 pub fn is_shell(pid: u32) -> bool {
     let mut p = 0;

@@ -580,6 +580,21 @@ impl Page {
         }
         Ok(())
     }
+    /// Say once more where the pictures are. See `Carrier::settle`.
+    pub fn settle(&self, cx: &Cx) -> Result<()> {
+        for (key, l) in &self.sprites {
+            let r = px(l.sprite.r, cx.scale);
+            if let Some(d) = &l.dot {
+                d.go(r, r.h / 2.0, None, Duration::ZERO)?;
+            }
+            let Some((holder, p)) = l.pic.as_ref().filter(|_| self.held.as_ref() != Some(key)) else { continue };
+            glide(holder, r.x, r.y, None)?;
+            fade(holder, None, 1.0, Duration::ZERO, Duration::ZERO)?;
+            go(&p.visual, h!("Offset.Y"), None, 0.0, None, Duration::ZERO)?;
+            scale(&p.visual, None, 1.0, None, Duration::ZERO)?;
+        }
+        Ok(())
+    }
     /// The mark lies on its side while Start is open.
     pub fn turn(&mut self, cx: &Cx, on: bool) -> Result<()> {
         if std::mem::replace(&mut self.turned, on) == on {

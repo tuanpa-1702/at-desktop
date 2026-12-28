@@ -52,7 +52,7 @@ pub enum Ev {
     Display,
     /// Woke up from sleep.
     Resumed,
-    /// The screen went on or off, or the session was locked or unlocked.
+    /// Whether anything of us can be seen: the screen is on and the session is not locked.
     Visible(bool),
     Power,
     Explorer,
@@ -79,6 +79,8 @@ thread_local! {
     static QUEUE: RefCell<VecDeque<Ev>> = const { RefCell::new(VecDeque::new()) };
     static TEXT_CURSOR: Cell<bool> = const { Cell::new(false) };
     static SIZE_CURSOR: Cell<bool> = const { Cell::new(false) };
+    static LIT: Cell<bool> = const { Cell::new(true) };
+    static LOCKED: Cell<bool> = const { Cell::new(false) };
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
@@ -262,14 +264,17 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 PBT_POWERSETTINGCHANGE => {
                     let s = &*(l.0 as *const POWERBROADCAST_SETTING);
                     if s.PowerSetting == windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE {
-                        push(Ev::Visible(s.Data[0] != 0));
+                        LIT.set(s.Data[0] != 0);
+                        push(Ev::Visible(LIT.get() && !LOCKED.get()));
                     }
                 }
                 _ => push(Ev::Power),
             },
             WM_WTSSESSION_CHANGE => match w.0 as u32 {
-                WTS_SESSION_LOCK => push(Ev::Visible(false)),
-                WTS_SESSION_UNLOCK => push(Ev::Visible(true)),
+                WTS_SESSION_LOCK | WTS_SESSION_UNLOCK => {
+                    LOCKED.set(w.0 as u32 == WTS_SESSION_LOCK);
+                    push(Ev::Visible(LIT.get() && !LOCKED.get()));
+                }
                 _ => {}
             },
             WM_QUERYENDSESSION => {

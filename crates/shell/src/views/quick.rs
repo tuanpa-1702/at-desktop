@@ -143,6 +143,15 @@ pub fn mode_name(m: Mode) -> &'static str {
     }
 }
 
+/// The list of networks: ours, or that of Windows where ours would stay empty.
+fn networks(st: &State) -> Act {
+    if st.net.barred {
+        Act::Url("ms-availablenetworks:".into())
+    } else {
+        Act::Open(What::Quick(Quick::Wifi))
+    }
+}
+
 fn main(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let n = &st.net;
@@ -150,7 +159,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     let name = if n.name.is_empty() { tr("Not connected") } else { &n.name };
     match n.wifi {
         Some(on) if n.wireless || n.name.is_empty() => {
-            wide(ui, row[0], if on { net_glyph(st) } else { g::WIFI[0] }, "Wi-Fi", if on { name } else { tr("Off") }, on, Act::Wifi(!on), Some(Act::Open(What::Quick(Quick::Wifi))))
+            wide(ui, row[0], if on { net_glyph(st) } else { g::WIFI[0] }, "Wi-Fi", if on { name } else { tr("Off") }, on, Act::Wifi(!on), Some(networks(st)))
         }
         w => wide(
             ui,
@@ -159,8 +168,8 @@ fn main(ui: &mut Ui, mut a: Rect) {
             tr("Network"),
             name,
             n.online,
-            if w.is_some() { Act::Open(What::Quick(Quick::Wifi)) } else { Act::Url("ms-settings:network".into()) },
-            w.map(|_| Act::Open(What::Quick(Quick::Wifi))),
+            if w.is_some() { networks(st) } else { Act::Url("ms-settings:network".into()) },
+            w.map(|_| networks(st)),
         ),
     }
     let bt = n.bluetooth.unwrap_or(false);

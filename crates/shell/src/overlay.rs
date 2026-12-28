@@ -161,6 +161,8 @@ pub struct Overlay {
     thumbs_for: Vec<(isize, Rect)>,
     strip: Option<Strip>,
     strip_at: Option<Instant>,
+    /// How often in a row it was not kept free after all.
+    strip_lost: u32,
     pub bar: Vec<(Island, Surface)>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
@@ -235,6 +237,7 @@ impl Overlay {
             thumbs_for: vec![],
             strip: None,
             strip_at: None,
+            strip_lost: 0,
             bar: vec![],
             carriers: vec![],
             back: None,
@@ -317,13 +320,22 @@ impl Overlay {
     }
     /// Re-apply the reserved strip if Explorer dropped it from this screen's work area.
     pub fn check_strip(&mut self, st: &State) {
-        if self.strip.is_none() || self.strip_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+        // Explorer needs a moment. If it refuses again and again, there is no use in asking all the time.
+        let wait = Duration::from_secs(if self.strip_lost < 5 { 1 } else { 30 });
+        if self.strip.is_none() || self.strip_at.is_some_and(|t| t.elapsed() < wait) {
             return;
         }
         let height = (layout::STRIP * self.scale).round() as i32;
         let top = st.cfg.bar.edge == Edge::Top;
         if smooth_platform::taskbar::work_area(self.m.id).is_some_and(|w| smooth_platform::taskbar::strip_uncovered(w, &self.m, top, height)) {
+            if self.strip_lost > 2 {
+                // Asking for the place again was not enough: Explorer has forgotten who we are.
+                self.strip = None;
+            }
+            self.strip_lost += 1;
             self.reserve(st, true);
+        } else {
+            self.strip_lost = 0;
         }
     }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
@@ -868,6 +880,24 @@ impl Overlay {
             let _ = if on { b.carrier.enter(away, motion.emerge(0.0), Duration::ZERO, motion.content_out()) } else { b.carrier.leave(away, motion.sink(), longest, motion.popover()) };
         }
         longest + motion.popover()
+    }
+
+    /// Everything on the bar has been where it belongs for a while. Make sure that it shows there.
+    pub fn settle(&self, st: &State, motion: Motion) -> Result<()> {
+        let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
+        let now = Instant::now();
+        for (_, s) in &self.bar {
+            s.glass.settle(now)?;
+            s.page.settle(&cx)?;
+        }
+        for (_, c) in &self.carriers {
+            c.settle()?;
+        }
+        if let Some(b) = &self.back {
+            b.glass.settle(now)?;
+            b.carrier.settle()?;
+        }
+        Ok(())
     }
 
     /// Step aside, or come back. `from`: where along the bar the pointer is, if it is on this screen.

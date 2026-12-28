@@ -1,6 +1,6 @@
 //! What makes the bar feel alive: coming out from under the pointer, icons that give way and hop,
 //! light spreading from a click. All of it runs in the compositor. Sizes are physical pixels.
-use crate::glass::{fade, go, scale, single, span, ui_color, Glass};
+use crate::glass::{fade, go, put, scale, single, span, ui_color, Glass};
 use crate::{Bitmap, Gfx, Painter};
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
@@ -49,6 +49,17 @@ impl Carrier {
         go(&self.visual, h!("Offset.Y"), start(from.y), 0.0, on, after)?;
         scale(&self.visual, start(from.scale), 1.0, on, after)?;
         fade(&self.visual, start(0.0), 1.0, time, after)
+    }
+    /// It has arrived long ago. An animation that starts while the screen is dark or locked can get
+    /// stuck on its way, each number of it for itself, so say once more where that is.
+    pub fn settle(&self) -> Result<()> {
+        if self.gone.get().is_some() {
+            return fade(&self.visual, None, 0.0, Duration::ZERO, Duration::ZERO);
+        }
+        put(&self.visual, h!("Offset.X"), 0.0)?;
+        put(&self.visual, h!("Offset.Y"), 0.0)?;
+        scale(&self.visual, None, 1.0, None, Duration::ZERO)?;
+        fade(&self.visual, None, 1.0, Duration::ZERO, Duration::ZERO)
     }
     /// Go there and disappear.
     pub fn leave(&self, to: Away, on: Option<Spring>, after: Duration, time: Duration) -> Result<()> {

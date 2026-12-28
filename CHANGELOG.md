@@ -3,6 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 1.1.2
+
+### Fixed
+
+- Where a policy switches location off, Windows gives no program the list of Wi-Fi networks, and the Wi-Fi page stayed empty. T taskbar
+  now opens the list of Windows itself there.
+- After unlocking the computer the bar could come back squeezed.
+- Maximised windows could end under the bar, mostly on another screen.
+
 ## 1.1.1
 
 ### Changed

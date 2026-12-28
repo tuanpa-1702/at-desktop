@@ -113,6 +113,29 @@ impl ScreenTime {
     }
 }
 
+/// What was drunk, by day, in millilitres. The last entry can be taken back.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Water {
+    pub days: BTreeMap<String, Vec<u32>>,
+}
+
+impl Water {
+    pub fn drink(&mut self, day: Date, ml: u32) {
+        self.days.entry(day.key()).or_default().push(ml);
+        let oldest = day.add(-30).key();
+        self.days.retain(|k, _| *k >= oldest);
+    }
+    pub fn undo(&mut self, day: Date) {
+        if let Some(d) = self.days.get_mut(&day.key()) {
+            d.pop();
+        }
+    }
+    pub fn total(&self, day: Date) -> u32 {
+        self.days.get(&day.key()).map_or(0, |d| d.iter().sum())
+    }
+}
+
 /// Smooth is removed and the settings stay: what nobody would miss goes, copies of what is elsewhere and notes of the program to itself.
 pub fn forget(dir: &Path) {
     for f in ["claude.json", "crash.txt", "update.json", "timer.json"] {
@@ -170,6 +193,20 @@ mod tests {
         }
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(&bad);
+    }
+    #[test]
+    fn water_is_counted_by_day() {
+        let (mut w, d) = (Water::default(), Date::new(2026, 12, 28));
+        w.drink(d.add(-40), 500);
+        w.drink(d.add(-1), 700);
+        w.drink(d, 200);
+        w.drink(d, 300);
+        assert_eq!((w.total(d), w.total(d.add(-1)), w.total(d.add(-40)), w.days.len()), (500, 700, 0, 2));
+        w.undo(d);
+        assert_eq!(w.total(d), 200);
+        w.undo(d);
+        w.undo(d);
+        assert_eq!(w.total(d), 0);
     }
     #[test]
     fn screen_time() {

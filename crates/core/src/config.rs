@@ -158,6 +158,34 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub notch: Notch,
+}
+
+/// The black island at the top edge of the main screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notch {
+    pub on: bool,
+    /// Opens when it is pointed at; otherwise with a click.
+    pub hover: bool,
+    /// Where its middle is along the edge, 0–1.
+    pub at: f32,
+    /// How solid it is while closed, 0.2–1. Open it is always solid.
+    pub opacity: f32,
+    /// The first page shows work instead of the day.
+    pub work: bool,
+    pub water_goal: u32,
+    pub glass: u32,
+    /// Say something after an hour without a drink.
+    pub remind: bool,
+}
+impl Notch {
+    pub const CLEAREST: f32 = 0.2;
+}
+impl Default for Notch {
+    fn default() -> Self {
+        Self { on: true, hover: true, at: 0.5, opacity: 0.55, work: false, water_goal: 2000, glass: 200, remind: false }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -259,6 +287,8 @@ pub struct Bar {
     pub middle_click_closes: bool,
     pub labels: bool,
     pub disk: DiskShows,
+    /// The pill shows what plays.
+    pub music: bool,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
     pub hidden_apps: Vec<String>,
@@ -442,6 +472,7 @@ impl Default for Bar {
             middle_click_closes: false,
             labels: true,
             disk: DiskShows::Free,
+            music: true,
             pins: None,
             hidden_apps: vec![],
             icons: BTreeMap::new(),
@@ -527,6 +558,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            notch: section(&t, "notch"),
         };
         c.repair();
         c
@@ -560,6 +592,10 @@ impl Config {
             self.look.accent.clear();
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
+        self.notch.at = if self.notch.at.is_finite() { self.notch.at.clamp(0.0, 1.0) } else { 0.5 };
+        self.notch.opacity = if self.notch.opacity.is_finite() { self.notch.opacity.clamp(Notch::CLEAREST, 1.0) } else { Notch::default().opacity };
+        self.notch.water_goal = self.notch.water_goal.clamp(500, 6000);
+        self.notch.glass = self.notch.glass.clamp(50, 1000);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
     pub fn load(path: &Path) -> Config {
@@ -677,6 +713,13 @@ mod tests {
         assert!(c.bar.floats() && !c.bar.floating_panels);
         c.bar.set_shares(false, [(Island::ShowDesktop, 0.25)]);
         assert!(c.bar.shares_on(false).len() == 1 && !c.bar.shares_on(true).contains_key(&Island::ShowDesktop));
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn the_notch_keeps_within_limits() {
+        assert_eq!(Config::parse("").notch, Notch::default());
+        let c = Config::parse("[notch]\non = false\nat = 7.0\nglass = 0\nwater_goal = 99999\nopacity = 0.0\n");
+        assert_eq!(c.notch, Notch { on: false, at: 1.0, opacity: 0.2, glass: 50, water_goal: 6000, ..Notch::default() });
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
     #[test]

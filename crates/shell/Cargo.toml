@@ -8,7 +8,7 @@ authors.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "Ttaskbar"
+name = "ATDesktop"
 path = "src/main.rs"
 
 [dependencies]

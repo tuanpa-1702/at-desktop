@@ -1,5 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-// The program is called Ttaskbar.exe.
+// The program is called ATDesktop.exe.
 #![allow(non_snake_case)]
 mod acts;
 mod app;
@@ -11,6 +11,7 @@ mod input;
 mod install;
 mod jobs;
 mod layout;
+mod nook;
 mod overlay;
 mod pick;
 mod render;
@@ -29,7 +30,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
 use windows::Win32::UI::HiDpi::*;
 
-const HELP: &str = "Ttaskbar [option]
+const HELP: &str = "ATDesktop [option]
   (nothing)     start, or open the settings of the running copy
   --try         start beside the Windows taskbar: nothing is hidden, no keys are taken
   --quit        end the running copy

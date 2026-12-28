@@ -1,55 +1,55 @@
-<p align="center"><img src="docs/images/icon.png" width="112" alt="The T taskbar icon"></p>
-<h1 align="center">T taskbar</h1>
+<p align="center"><img src="docs/images/icon.png" width="112" alt="The AT Desktop icon"></p>
+<h1 align="center">AT Desktop</h1>
 <p align="center"><b>English</b> | <a href="README.vi.md">Tiếng Việt</a></p>
-<p align="center">A light replacement for the Windows 11 taskbar: edge to edge, every icon in the same rounded tile, and parts you can resize.</p>
-<p align="center"><a href="https://github.com/tuanpa-1702/t-taskbar/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md">What is new</a></p>
+<p align="center">A light replacement for the Windows 11 taskbar, and Touch: an island at the top edge with your day in it.<br>One file, about 31 MB of memory.</p>
+<p align="center"><a href="https://github.com/tuanpa-1702/at-desktop/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md">What is new</a></p>
+
+![Touch, open on its first page](docs/images/touch-home.png)
 
 ![The bar across the whole screen](docs/images/taskbar.png)
 
-![The apps, each in a tile of the same size](docs/images/taskbar-apps.png)
+## Touch
 
-![Memory, processor, weather, network, sound, battery and clock](docs/images/taskbar-status.png)
+At rest it shows the time, what plays or the timer, and lets the background through. Point at it and it opens; move away and it closes. Turn the pages with the wheel, the arrows or the dots.
 
-## What it does
+| Music | Control Center |
+|---|---|
+| ![A record, the song and a wavy progress line](docs/images/touch-music.png) | ![Brightness, volume, Wi-Fi, Bluetooth and more](docs/images/touch-control.png) |
+| **Weather** | **Water** |
+| ![The temperature now and the next days](docs/images/touch-weather.png) | ![How much was drunk today and in the last week](docs/images/touch-water.png) |
+| **Calendar**, with Vietnamese lunar dates | **Focus** |
+| ![A month with lunar dates](docs/images/touch-calendar.png) | ![A timer for focused work](docs/images/touch-focus.png) |
+
+There are pages for to-dos, files, what you copied and the system as well, and the first page has a side for work:
+
+![The first page with focus, to-dos and system](docs/images/touch-work.png)
+
+## The bar
 
 - **One bar from edge to edge**, with a line between its parts. Drag a line to change the widths; they are kept separately for the main screen and the others.
 - **Even icons:** every app sits in a rounded square of the same size, as on a Mac.
-- **Corner rounding** for each kind of element, from square to fully round.
 - **Wave:** apps rise as the pointer passes over them, as high as you like.
 - **Red frame** around an app that wants you. It goes when the app stops calling, or with a right click → *Mark as read*.
-- **Several screens:** another screen shows the apps that are open on it, from the left, with weather, network, sound, battery and clock.
-- **Start and search**, Alt+Tab, quick settings, a music player, calendar, to-dos, timers and what you copied.
-- **16 languages.**
+- **Several screens:** another screen shows the apps that are open on it, with weather, network, sound, battery and clock.
+- **Start and search**, Alt+Tab, quick settings, calendar, to-dos, timers and what you copied.
+- **16 languages**, light and dark.
 
 | Start | Wi-Fi, sound and more |
 |---|---|
 | ![Start above the bar](docs/images/start.png) | ![Quick settings with network, Bluetooth, sound, brightness and volume](docs/images/quick.png) |
-
-| Options | Appearance |
-|---|---|
-| ![The menu of a right click](docs/images/menu.png) | ![The appearance page with the sliders for the corners](docs/images/settings.png) |
-
-## What it costs
-
-Version 1.0.0 on Windows 11 build 26300, Core i5-1335U, two screens (1920×1200 and 1920×1080), December 2026:
-
-| | |
-|---|---|
-| Memory after starting, as Task Manager shows it | **28 MB** |
-| Memory after ten minutes with panels opened | about 41 MB |
-| Processor while nothing is touched | about 1.1 % of one core |
-| Program file | 3.3 MB, nothing beside it |
+| **Appearance** | **Touch** |
+| ![The appearance page of the settings](docs/images/settings.png) | ![The Touch page of the settings](docs/images/settings-touch.png) |
 
 ## Getting it
 
-Download `Ttaskbar.exe` from the [latest release](https://github.com/tuanpa-1702/t-taskbar/releases/latest). It is one file and needs no administrator rights.
+Download `ATDesktop.exe` from the [latest release](https://github.com/tuanpa-1702/at-desktop/releases/latest) and start it. It is one file and needs no administrator rights. *Settings → General → Install on this computer* copies it to your programs, with a shortcut in Start; the downloaded file is not needed after that.
 
 ```
-Ttaskbar.exe --try        beside the Windows taskbar, nothing is hidden
-Ttaskbar.exe              the real thing, in place of the Windows taskbar
-Ttaskbar.exe --install    copies it to your programs, with a shortcut
-Ttaskbar.exe --quit       ends it
-Ttaskbar.exe --restore    brings the Windows taskbar back
+ATDesktop.exe --try        beside the Windows taskbar, nothing is hidden
+ATDesktop.exe              the real thing, in place of the Windows taskbar
+ATDesktop.exe --install    copies it to your programs, with a shortcut
+ATDesktop.exe --quit       ends it
+ATDesktop.exe --restore    brings the Windows taskbar back
 ```
 
 The file is not signed, so Windows may warn about it the first time. The release page has its SHA-256 sum.
@@ -60,13 +60,29 @@ Needs Windows 11 on x64. It has run on build 26300.
 
 | | |
 |---|---|
+| Everything about Touch | *Settings → Touch* |
+| How much of the background Touch lets through | *Settings → Touch → Opacity at rest* |
+| Music on the bar, or only on Touch | *Settings → Bar → Music on the bar* |
 | One bar from edge to edge | *Settings → Bar → Full width* |
 | A bar on every screen | *Settings → Bar → On every screen* |
-| Tiles behind icons, and their size | *Settings → Bar → Apps* |
+| Tiles behind icons, their size, height of the wave | *Settings → Bar → Apps* |
 | Corner rounding | *Settings → Appearance → Corner rounding* |
-| Height of the wave | *Settings → Bar → Apps → Wave height* |
 
-Settings live in `%LOCALAPPDATA%\Smooth`, shared with Smooth, so only one of the two runs at a time.
+Settings live in `%LOCALAPPDATA%\Smooth`, shared with Smooth and T taskbar, so only one of them runs at a time.
+
+## What it costs
+
+Version 2.1.2 on Windows 11 build 26300, Core i5-1335U, December 2026:
+
+| | |
+|---|---|
+| Private memory after starting, two screens | **31 MB** |
+| Processor while nothing is touched, one screen | about 0.2 % of one core |
+| Program file | 3.6 MB, nothing beside it |
+
+## Privacy
+
+No telemetry, no account, and it does not look for updates. It only talks to the network for what you switch on, such as weather from [Open-Meteo](https://open-meteo.com).
 
 ## Building it
 
@@ -76,14 +92,10 @@ Get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, or the `x86
 cargo build --release -p smooth-shell
 ```
 
-The program is then `target\release\Ttaskbar.exe`. [docs/DESIGN.md](docs/DESIGN.md), written for Smooth, explains how it works inside.
-
-## Privacy
-
-No telemetry, no account, and it does not look for updates. It only talks to the network for what you switch on, such as weather from [Open-Meteo](https://open-meteo.com).
+The program is then `target\release\ATDesktop.exe`. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside. The pictures of Touch and the settings here were drawn by the program itself, with made-up data: `ATDesktop.exe --render notch-home out.png`.
 
 ## Origin and licence
 
-T taskbar is a modified version of [Smooth 0.6.0](https://github.com/fursonek/smooth) by fursonek and contributors, who wrote most of it. What is different is listed in [CHANGELOG.md](CHANGELOG.md).
+AT Desktop continues T taskbar, a modified version of [Smooth 0.6.0](https://github.com/fursonek/smooth) by fursonek and contributors, who wrote most of it. What is different is listed in [CHANGELOG.md](CHANGELOG.md).
 
 It is free software under the [GNU GPL, version 3](LICENSE), like the original. `motion`, `shapes` and `compose` are under MIT or Apache 2.0. Weather data by Open-Meteo, CC BY 4.0. An independent project, not affiliated with Microsoft.

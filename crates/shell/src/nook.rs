@@ -1,0 +1,250 @@
+//! What opens and closes the notch, and what is done on it. Its pages are in `views/notch.rs`.
+use crate::acts::At;
+use crate::app::{App, Tick};
+use crate::input::Grab;
+use crate::jobs;
+use crate::overlay::Slot;
+use crate::state::*;
+use crate::views::topic;
+use crate::win;
+use smooth_core::config::Edge;
+use smooth_core::i18n::tr;
+use smooth_core::Rect;
+use smooth_platform::{net, power, util, wins};
+use std::time::{Duration, Instant};
+
+/// Long enough for a pointer that only passes by.
+const IN: u64 = 140;
+const OUT: u64 = 420;
+/// The next page may be narrower and leave the pointer beside it.
+const TURNED: u64 = 1700;
+const THIRSTY: Duration = Duration::from_secs(60 * 60);
+
+impl State {
+    /// A bar at the top is already where the notch would be.
+    pub fn has_nook(&self, monitor: isize) -> bool {
+        self.cfg.notch.on && self.cfg.bar.edge == Edge::Bottom && monitor == self.main
+    }
+    pub fn nook_shows(&self, p: Nook) -> bool {
+        self.nook_open && self.nook == p
+    }
+}
+
+impl App {
+    /// The pointer is on the notch, or no longer.
+    pub fn nook_pointed(&mut self, on: bool) {
+        if on {
+            self.cancel(Tick::NookOut);
+            if !self.st.nook_open && self.st.cfg.notch.hover && matches!(self.grab, Grab::None) {
+                self.after(Tick::NookIn, IN);
+            }
+        } else {
+            self.cancel(Tick::NookIn);
+            if self.st.nook_open {
+                let turned = self.nook_turned.is_some_and(|t| t.elapsed() < Duration::from_millis(700));
+                self.after(Tick::NookOut, if turned { TURNED } else { OUT });
+            }
+        }
+    }
+    fn on_nook(&self) -> bool {
+        matches!(self.hover, Some((_, Slot::Nook, _)))
+    }
+    pub fn nook_in(&mut self) {
+        if self.on_nook() && matches!(self.grab, Grab::None) {
+            self.open_nook();
+        }
+    }
+    /// The pointer has been elsewhere for a while.
+    pub fn nook_out(&mut self) {
+        if self.st.nook_pinned || self.on_nook() {
+            return;
+        }
+        let busy = !matches!(self.grab, Grab::None) || self.shown.menu.is_some() || self.taking.is_some();
+        // Nobody wants to lose what they are writing.
+        let writing = self.nook_typing() && self.st.field.is_some_and(|f| !self.st.draft(f).is_empty());
+        if busy || writing {
+            return self.after(Tick::NookOut, OUT);
+        }
+        self.close_nook();
+    }
+    pub fn open_nook(&mut self) {
+        if self.st.nook_open {
+            return;
+        }
+        self.st.nook_open = true;
+        self.st.now = util::local_now();
+        self.st.day = self.st.today();
+        self.turn_to(self.st.nook);
+        self.nook_turned = None;
+    }
+    pub fn close_nook(&mut self) {
+        self.cancel(Tick::NookOut);
+        self.cancel(Tick::NookIn);
+        if !std::mem::take(&mut self.st.nook_open) {
+            return;
+        }
+        self.stop_typing();
+        self.st.nook_pinned = false;
+        self.st.nook_power = false;
+        self.dirty |= topic::VIEW;
+        self.later(Tick::Trim, 5000);
+    }
+
+    /// Show a page, and have ready what is on it.
+    fn turn_to(&mut self, p: Nook) {
+        if self.nook_typing() {
+            self.stop_typing();
+        }
+        self.st.nook = p;
+        self.st.nook_power = false;
+        self.nook_turned = Some(Instant::now());
+        match p {
+            Nook::Control => {
+                let _ = self.to.net.send(net::Cmd::Refresh);
+                let _ = self.to.light.send(power::Cmd::Refresh);
+            }
+            Nook::Home | Nook::System => self.later(Tick::Stats, 0),
+            _ => {}
+        }
+        self.dirty |= topic::VIEW;
+    }
+    pub fn step_nook(&mut self, by: i32) {
+        let n = Nook::ALL.len() as i32;
+        let at = Nook::ALL.iter().position(|p| *p == self.st.nook).unwrap_or(0) as i32;
+        self.turn_to(Nook::ALL[(at + by).rem_euclid(n) as usize]);
+    }
+
+    // It has the keyboard only while something is being written on it.
+
+    pub fn nook_typing(&self) -> bool {
+        self.st.nook_open && self.shown.panel.is_none() && matches!(self.st.field, Some(Field::Todo | Field::Town))
+    }
+    pub fn nook_type(&mut self, input: isize) {
+        if self.run.hands_off || self.shown.panel.is_some() {
+            return;
+        }
+        let front = wins::foreground();
+        if front != input {
+            self.before = front;
+            win::focus(input);
+        }
+    }
+    /// Give the keyboard back to whoever had it.
+    pub fn stop_typing(&mut self) {
+        if !self.nook_typing() && !matches!(self.st.field, Some(Field::Todo | Field::Town) if self.shown.panel.is_none()) {
+            return;
+        }
+        self.set_field(None);
+        let mine = wins::foreground();
+        if self.before != 0 && self.screens.iter().any(|s| s.input == mine) && wins::exists(self.before) {
+            wins::activate(self.before);
+        }
+        self.before = 0;
+    }
+
+    /// What is only asked for on the notch. Anything else is given back.
+    pub fn nook_act(&mut self, a: Act, at: At) -> Option<Act> {
+        match a {
+            Act::NookOpen => self.open_nook(),
+            Act::Nook(p) => self.turn_to(p),
+            Act::NookStep(by) => self.step_nook(by),
+            Act::NookPin => {
+                self.st.nook_pinned ^= true;
+                self.dirty |= topic::VIEW;
+            }
+            Act::NookPower(on) => {
+                self.st.nook_power = on;
+                self.dirty |= topic::VIEW;
+            }
+            Act::NookMove => {}
+            Act::Drink(ml) => {
+                self.st.water.drink(self.st.today(), ml);
+                self.drank = Instant::now();
+                self.water_changed();
+            }
+            Act::DrinkUndo => {
+                self.st.water.undo(self.st.today());
+                self.water_changed();
+            }
+            Act::Airplane(on) => self.airplane(on),
+            // These lead away from here.
+            a @ (Act::Open(_) | Act::Url(_) | Act::Session(_)) if at.slot == Slot::Nook => {
+                if !matches!(a, Act::Open(What::Menu(_))) && !self.st.nook_pinned {
+                    self.close_nook();
+                }
+                return Some(a);
+            }
+            a => return Some(a),
+        }
+        None
+    }
+    fn water_changed(&mut self) {
+        self.unsaved.water = true;
+        self.after(Tick::Save, 500);
+        self.dirty |= topic::LISTS;
+    }
+    /// Everything that sends, off. Later the same things come back on.
+    fn airplane(&mut self, on: bool) {
+        let n = &self.st.net;
+        let (wifi, bluetooth) = if on {
+            self.grounded = Some((n.wifi == Some(true), n.bluetooth == Some(true)));
+            (n.wifi == Some(true), n.bluetooth == Some(true))
+        } else {
+            let (w, b) = self.grounded.take().unwrap_or((true, true));
+            (w && n.wifi.is_some(), b && n.bluetooth.is_some())
+        };
+        if wifi {
+            self.st.net.wifi = Some(!on);
+            let _ = self.to.net.send(net::Cmd::WifiPower(!on));
+        }
+        if bluetooth {
+            self.st.net.bluetooth = Some(!on);
+            let _ = self.to.net.send(net::Cmd::BluetoothPower(!on));
+        }
+        self.dirty |= topic::NET;
+    }
+    /// Once a minute: has it been long since the last glass?
+    pub fn thirst(&mut self) {
+        let hour = self.st.now.rem_euclid(86400) / 3600;
+        if !self.st.cfg.notch.remind || self.drank.elapsed() < THIRSTY {
+            return;
+        }
+        self.drank = Instant::now();
+        if (8..21).contains(&hour) && self.st.water.total(self.st.today()) < self.st.cfg.notch.water_goal && !self.quiet() {
+            self.say(tr("Time for a glass of water"), "");
+        }
+    }
+
+    /// Where the pointer took hold of it: how far from its middle, as a share of the screen.
+    pub fn grip_nook(&self, n: usize, x: f32) -> f32 {
+        let w = self.screens[n].ctx.w;
+        (x - crate::views::notch::middle(&self.st, w)) / w
+    }
+    pub fn drag_nook(&mut self, n: usize, x: f32, grip: f32) {
+        let w = self.screens[n].ctx.w;
+        self.st.nook_held = true;
+        self.set(|c| c.notch.at = (x / w - grip).clamp(0.0, 1.0));
+    }
+    /// A file from another program is over it.
+    pub fn nook_dragged(&mut self) {
+        self.cancel(Tick::NookOut);
+        if !self.st.nook_shows(Nook::Shelf) {
+            self.open_nook();
+            self.turn_to(Nook::Shelf);
+        }
+    }
+    /// The towns that go with what was typed.
+    pub fn look_for_towns(&mut self) {
+        let q = self.st.draft(Field::Town).trim().to_string();
+        if q.chars().count() >= 2 {
+            jobs::towns(&self.link, &q);
+        } else if !self.st.towns.is_empty() {
+            self.st.towns.clear();
+            self.dirty |= topic::VIEW;
+        }
+    }
+    /// How far a point is up on something that stands, 0–1.
+    pub fn upright(r: Rect, y: f32) -> f32 {
+        1.0 - ((y - r.y) / r.h.max(1.0)).clamp(0.0, 1.0)
+    }
+}

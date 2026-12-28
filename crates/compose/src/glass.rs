@@ -3,7 +3,7 @@
 //! The shape is five numbers in one property set. Springs run on those numbers inside the
 //! compositor, and everything else is an expression of them, so no part can lag behind another.
 use crate::effect::Effect;
-use crate::gfx::Gfx;
+use crate::gfx::{Gfx, Layer};
 use smooth_motion::{Animated, Spring};
 use smooth_shapes::color::{Color, Palette};
 use smooth_shapes::{rect, Rect};
@@ -260,6 +260,28 @@ impl Glass {
         let r = s.shadow_reach;
         self.shadow.StartAnimation(h!("Offset"), &expr(&HSTRING::from(format!("Vector3(g.px - g.w * g.ax - {r}, g.py - g.h * g.ay - {r} + {}, 0)", (r * 0.18).round())))?)?;
         self.shadow.StartAnimation(h!("Size"), &expr(&HSTRING::from(format!("Vector2(g.w + {}, g.h + {})", r * 2.0, r * 2.0)))?)
+    }
+
+    /// Let through what is behind: `solid` is what is left of the colour. A live backdrop stays and blurs it; anything else
+    /// would hide it, so that goes as well (`clear`).
+    pub fn thin(&self, solid: f32, clear: bool, time: Duration) -> Result<()> {
+        fade(&self.tint, None, solid, time, Duration::ZERO)?;
+        fade(&self.backdrop, None, if clear && solid < 1.0 { 0.0 } else { 1.0 }, time, Duration::ZERO)?;
+        // Its shadow would show through, and looks heavy below something light.
+        fade(&self.shadow, None, solid * solid, time, Duration::ZERO)
+    }
+    /// Hollow corners on both sides, for glass that hangs from the upper edge of the screen. Keep what this
+    /// returns for as long as they should be seen.
+    pub fn ears(&self, size: f32, scale: f32, col: Color) -> Result<[Layer; 2]> {
+        let make = |left: bool, x: String| -> Result<Layer> {
+            let l = self.gfx.layer()?;
+            l.paint(size / scale, size / scale, scale, |p| p.ear(p.area(), left, col))?;
+            l.visual.StartAnimation(h!("Offset"), &self.expr(&HSTRING::from(format!("Vector3({x}, 0, 0)")))?)?;
+            self.root.Children()?.InsertAtTop(&l.visual)?;
+            Ok(l)
+        };
+        // Half a pixel over the glass, or a line would shine through between them.
+        Ok([make(true, format!("g.px - g.w * g.ax - {size} + 0.5"))?, make(false, "g.px + g.w * (1 - g.ax) - 0.5".into())?])
     }
 
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {

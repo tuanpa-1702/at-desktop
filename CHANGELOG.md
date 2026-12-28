@@ -1,7 +1,23 @@
 # Changes
 
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
-those who use Smooth: what they will notice, in plain words.
+those who use AT Desktop: what they will notice, in plain words.
+
+## 2.1.2
+
+The first release of AT Desktop, which continues T taskbar. The settings stay where they are.
+
+### New
+
+- **Touch**, an island at the top edge of the main screen. At rest it shows the time, what plays or the timer, and lets the background through. Pointed at, it opens into eleven pages: an overview for the day or for work, music, a calendar with Vietnamese lunar dates, water, to-dos, focus, files, clipboard, system, a control center and the weather.
+- It closes when the pointer leaves, unless it is pinned. The wheel turns its pages, and it can be moved by its date.
+- *Settings → Touch* has everything about it: how it opens, its opacity at rest, the first page, the water goal and the glass, the length of a focus session and the town.
+- *Settings → Bar → Music on the bar* keeps what plays off the bar.
+- *Settings → General → Install on this computer* copies the program to where programs belong, with a shortcut in Start. The downloaded file is not needed after that.
+
+### Changed
+
+- The program is called AT Desktop, and its file `ATDesktop.exe`. If T taskbar started with Windows, AT Desktop does so in its place.
 
 ## 1.1.2
 

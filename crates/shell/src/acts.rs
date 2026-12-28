@@ -37,6 +37,7 @@ impl App {
         if at.slot == Slot::Menu {
             self.close_menu();
         }
+        let Some(a) = self.nook_act(a, at) else { return };
         match a {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
@@ -379,6 +380,7 @@ impl App {
             }
             Act::Town(t) => {
                 self.st.drafts.insert(Field::Town, TextBox::default());
+                self.stop_typing();
                 self.set_field(None);
                 self.set(|c| c.weather.town = Some(t));
             }
@@ -389,6 +391,12 @@ impl App {
                 }
                 self.st.autostart = crate::install::autostart();
                 self.dirty |= topic::VIEW;
+            }
+            Act::Install => {
+                self.save();
+                if let Err(e) = crate::install::begin() {
+                    self.say(tr("That did not work"), &e.message());
+                }
             }
             Act::Claude(to) => {
                 let done = if to == Claude::Code { crate::install::claude_setup() } else { crate::install::claude_undo() };
@@ -429,6 +437,8 @@ impl App {
                     util::run("explorer.exe", "", false);
                 }
             }),
+            // Done by `nook_act`.
+            Act::NookOpen | Act::Nook(_) | Act::NookStep(_) | Act::NookPin | Act::NookMove | Act::NookPower(_) | Act::Drink(_) | Act::DrinkUndo | Act::Airplane(_) => {}
         }
     }
 
@@ -578,6 +588,7 @@ impl App {
             Field::Town => {
                 if let Some(t) = self.st.towns.first().cloned() {
                     clear(self);
+                    self.stop_typing();
                     self.set_field(None);
                     self.set(|c| c.weather.town = Some(t));
                 }

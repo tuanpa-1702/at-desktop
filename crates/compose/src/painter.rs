@@ -314,6 +314,63 @@ impl<'a> Painter<'a> {
         self.arc(x, y, radius, width, 0.0, 1.0, track);
         self.arc(x, y, radius, width, 0.0, value.clamp(0.0, 1.0), col);
     }
+    /// A line through points, with round ends.
+    pub fn line(&self, points: &[(f32, f32)], width: f32, col: Color) {
+        let [first, rest @ ..] = points else { return };
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(first.0, first.1), D2D1_FIGURE_BEGIN_HOLLOW);
+            rest.iter().for_each(|p| s.AddLine(v2(p.0, p.1)));
+            s.EndFigure(D2D1_FIGURE_END_OPEN);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
+        }
+    }
+    /// What is below a line through points, down to `bottom`, from one colour at `top` to another.
+    pub fn below(&self, points: &[(f32, f32)], (top, bottom): (f32, f32), col: (Color, Color)) {
+        let ([first, ..], [.., last]) = (points, points) else { return };
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(first.0, bottom), D2D1_FIGURE_BEGIN_FILLED);
+            points.iter().for_each(|p| s.AddLine(v2(p.0, p.1)));
+            s.AddLine(v2(last.0, bottom));
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        if let (Some(g), Some(b)) = (g, self.gradient(&[(0.0, col.0), (1.0, col.1)], (0.0, top), (0.0, bottom))) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
+    /// The hollow corner between something that hangs from an edge and that edge. `left`: on its left side.
+    pub fn ear(&self, a: Rect, left: bool, col: Color) {
+        let (inner, outer) = if left { (a.right(), a.x) } else { (a.x, a.right()) };
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(outer, a.y), D2D1_FIGURE_BEGIN_FILLED);
+            s.AddLine(v2(inner, a.y));
+            s.AddLine(v2(inner, a.bottom()));
+            s.AddArc(&D2D1_ARC_SEGMENT {
+                point: v2(outer, a.y),
+                size: D2D_SIZE_F { width: a.w, height: a.h },
+                rotationAngle: 0.0,
+                sweepDirection: if left { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_CLOCKWISE },
+                arcSize: D2D1_ARC_SIZE_SMALL,
+            });
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe { self.dc.FillGeometry(&g, &b, None) }
+        }
+    }
+    /// Light that is brightest at a point of `a` and gone at that distance from it.
+    pub fn glow(&self, a: Rect, at: (f32, f32), reach: (f32, f32), col: Color) {
+        unsafe {
+            let stops = [D2D1_GRADIENT_STOP { position: 0.0, color: c(col) }, D2D1_GRADIENT_STOP { position: 1.0, color: c(col.alpha(0.0)) }];
+            let Ok(rt) = self.dc.cast::<ID2D1RenderTarget>() else { return };
+            let Ok(stops) = rt.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) else { return };
+            let p = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: v2(at.0, at.1), gradientOriginOffset: v2(0.0, 0.0), radiusX: reach.0, radiusY: reach.1 };
+            if let Ok(b) = rt.CreateRadialGradientBrush(&p, None, &stops) {
+                self.dc.FillRectangle(&r(a), &b);
+            }
+        }
+    }
     /// A smooth line through `values` (0..=1, left to right), optionally with a soft fill below.
     pub fn chart(&self, a: Rect, values: &[f32], width: f32, col: Color, fill: bool) {
         if values.len() < 2 {
@@ -465,6 +522,24 @@ impl<'a> Painter<'a> {
         draw(&mut p);
         drop(p);
         unsafe { self.dc.SetTransform(&self.base) }
+    }
+    /// Draw only inside a rounded box.
+    pub fn rounded(&mut self, a: Rect, radius: f32, draw: impl FnOnce(&mut Painter)) {
+        unsafe {
+            let Ok(g) = self.gfx.factory.cast::<ID2D1Factory>().and_then(|f| f.CreateRoundedRectangleGeometry(&D2D1_ROUNDED_RECT { rect: r(a), radiusX: radius, radiusY: radius })) else { return };
+            let mut layer = D2D1_LAYER_PARAMETERS1 {
+                contentBounds: r(a),
+                geometricMask: std::mem::ManuallyDrop::new(g.cast().ok()),
+                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: 0.0, M32: 0.0 },
+                opacity: 1.0,
+                ..Default::default()
+            };
+            self.dc.PushLayer(&layer, None);
+            std::mem::ManuallyDrop::drop(&mut layer.geometricMask);
+        }
+        draw(self);
+        unsafe { self.dc.PopLayer() }
     }
     pub fn clip(&mut self, a: Rect) {
         unsafe { self.dc.PushAxisAlignedClip(&r(a), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE) }

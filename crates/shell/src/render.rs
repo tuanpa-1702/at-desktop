@@ -155,6 +155,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             What::Home
         }
         "switcher" => What::Switcher,
+        "notch" => What::Notch(None),
         "windows" => What::Windows("Notes".into()),
         "media-preview" | "media-paused" => {
             let id = "MSEdge";
@@ -222,6 +223,24 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
             Some(("settings", p)) => What::Settings(page(p)?),
+            Some(("notch", p)) => What::Notch(Some(match p {
+                "work" => {
+                    st.cfg.notch.work = true;
+                    Nook::Home
+                }
+                "power" => {
+                    st.nook_power = true;
+                    Nook::Control
+                }
+                "town" => {
+                    st.field = Some(Field::Town);
+                    st.drafts.insert(Field::Town, TextBox::new("Han"));
+                    let town = |n: &str, r: &str| Town { name: n.into(), region: r.into(), lat: 0.0, lon: 0.0 };
+                    st.towns = vec![town("Hanoi", "Hanoi, Vietnam"), town("Hanover", "Lower Saxony, Germany")];
+                    Nook::Weather
+                }
+                p => Nook::ALL.into_iter().find(|n| format!("{n:?}").to_lowercase() == p)?,
+            })),
             Some(("widget", i)) => What::Widget(island(i)?),
             Some(("pill", mode)) => {
                 if mode != "music" {
@@ -415,9 +434,18 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
     p.inner(r, |p| {
+        let c = if matches!(w, What::Notch(_)) { views::notch::palette(st) } else { st.pal };
         let mut ui = Ui::new(p, st, ctx);
+        ui.c = c;
         views::draw(&mut ui, w);
         out = ui.out;
+        if let Some(f) = out.flow {
+            // It lies below what is painted, so that has to be painted once more.
+            p.rounded(rect(f.r.x, f.r.y, f.shown, f.r.h), f.round(), |p| p.inner(rect(f.r.x, f.r.y, f.r.w + f.long(), f.r.h), |p| f.paint(p)));
+            let mut ui = Ui::new(p, st, ctx);
+            ui.c = c;
+            views::draw(&mut ui, w);
+        }
         if let Some((r, q)) = out.ring {
             p.stroke(r, q, 2.0, st.pal.accent);
         }
@@ -443,6 +471,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
             p.clip(r);
             p.inner(rect(r.x, r.y, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
+                ui.c = c;
                 views::body(&mut ui, w);
                 let o = ui.out;
                 if let Some((r, q)) = o.ring {
@@ -485,6 +514,16 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
+                if matches!(x, What::Notch(_)) {
+                    // It hangs from the edge.
+                    let (r, q) = (r.offset(0.0, -40.0 - views::notch::TOP), views::notch::EAR);
+                    let c = views::notch::BASE.alpha(if *x == What::Notch(None) { st.cfg.notch.opacity } else { 1.0 });
+                    p.fill(r, views::radius(&st.cfg.corners, x, r.h), c);
+                    p.ear(rect(r.x - q, 0.0, q, q), true, c);
+                    p.ear(rect(r.right(), 0.0, q, q), false, c);
+                    view(p, st, ctx, x, r);
+                    return;
+                }
                 glass(p, st, r, views::radius(&st.cfg.corners, x, r.h));
                 view(p, st, ctx, x, r);
             }
@@ -683,5 +722,9 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.recent = vec![("notepad.exe".into(), r"C:\Windows\notepad.exe".into()), ("win.ini".into(), r"C:\Windows\win.ini".into())];
     st.wallpapers = os::wallpaper::choices(12);
     st.towns = vec![];
+    for (i, ml) in [900, 0, 1500, 1200, 2100, 1300, 1600, 800].into_iter().enumerate().filter(|x| x.1 > 0) {
+        st.water.drink(day.add(i as i64 - 7), ml);
+    }
+    st.water.drink(day, 400);
     st
 }

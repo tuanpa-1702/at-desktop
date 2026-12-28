@@ -96,14 +96,14 @@ mod tests {
 
     #[test]
     fn a_path_cannot_break_the_task() {
-        let t = task("S-1-5-21-1", r"C:\R&D\<x>\Ttaskbar.exe", r"C:\Users\a");
-        assert!(t.contains(r"<Command>C:\R&amp;D\&lt;x&gt;\Ttaskbar.exe</Command>"));
+        let t = task("S-1-5-21-1", r"C:\R&D\<x>\ATDesktop.exe", r"C:\Users\a");
+        assert!(t.contains(r"<Command>C:\R&amp;D\&lt;x&gt;\ATDesktop.exe</Command>"));
         assert!(t.contains("<Arguments>--logon</Arguments>"));
     }
     #[test]
     #[ignore = "adds a task to the Task Scheduler for a moment"]
     fn comes_and_goes() {
-        let name = "T taskbar test";
+        let name = "AT Desktop test";
         // Ends at once, should somebody sign in just now.
         let exe = Path::new(r"C:\Windows\System32\where.exe");
         assert!(!on(name));

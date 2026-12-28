@@ -19,10 +19,13 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 type Done = windows::core::Result<()>;
 
+/// What the program was called before. Windows may still start a file of that name.
+const BEFORE: [&str; 2] = ["tdesktop", "T taskbar"];
+
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 /// Task Manager's switch for it.
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\T taskbar";
+const REMOVE: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\AT Desktop";
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -63,21 +66,42 @@ pub fn set_autostart(on: bool) -> Done {
     unlist();
     logon::remove(APP)
 }
-/// Version 1.0.0 stood in the list, where Windows may take minutes to reach it.
+/// Version 1.0.0 stood in the list, where Windows may take minutes to reach it, and later ones under another name.
 pub fn hurry() {
+    let _ = succeed(&exe());
     if listed().is_some_and(|l| l.eq_ignore_ascii_case(&quoted(&exe()))) {
         let _ = start_with_windows(&exe());
     }
+}
+
+/// Take over from a copy with an earlier name that starts with Windows. The old entry only goes once the new one is there.
+fn succeed(exe: &Path) -> Done {
+    let old: Vec<_> = BEFORE.into_iter().filter(|n| logon::on(n)).collect();
+    if old.is_empty() {
+        return Ok(());
+    }
+    start_with_windows(exe)?;
+    old.into_iter().try_for_each(logon::remove)
+}
+
+/// Whether this is the copy among the user's programs.
+pub fn installed() -> bool {
+    let (me, there) = (exe(), home().join("ATDesktop.exe"));
+    me == there || me.canonicalize().ok().zip(there.canonicalize().ok()).is_some_and(|(a, b)| a == b)
+}
+/// Install from the running copy: a second process does it, since this one has to end for it.
+pub fn begin() -> Done {
+    Command::new(exe()).arg("--install").creation_flags(CREATE_NO_WINDOW.0).spawn().map(|_| ()).map_err(wrong)
 }
 
 fn folder(var: &str, rest: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(var).unwrap_or_default()).join(rest)
 }
 fn home() -> PathBuf {
-    folder("LOCALAPPDATA", r"Programs\T taskbar")
+    folder("LOCALAPPDATA", r"Programs\AT Desktop")
 }
 fn shortcut() -> PathBuf {
-    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\T taskbar.lnk")
+    folder("APPDATA", r"Microsoft\Windows\Start Menu\Programs\AT Desktop.lnk")
 }
 
 /// Ask the running copy to leave, and wait until its file is free.
@@ -89,14 +113,14 @@ fn stop(file: &Path) -> Done {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(wrong(tr("T taskbar is still running")))
+    Err(wrong(tr("AT Desktop is still running")))
 }
 
 /// Copy this program to the user's programs, with a shortcut and an entry in Installed apps.
 pub fn install() -> Done {
     // Shortcuts are written by a COM object.
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
-    let (from, to) = (exe(), home().join("Ttaskbar.exe"));
+    let (from, to) = (exe(), home().join("ATDesktop.exe"));
     if from != to {
         stop(&to)?;
         std::fs::create_dir_all(home()).map_err(wrong)?;
@@ -108,7 +132,7 @@ pub fn install() -> Done {
     for (k, v) in [
         ("DisplayName", APP),
         ("DisplayVersion", env!("CARGO_PKG_VERSION")),
-        ("Publisher", env!("CARGO_PKG_AUTHORS")),
+        ("Publisher", "TuanPA"),
         ("DisplayIcon", &path),
         ("InstallLocation", &home().to_string_lossy()),
         ("UninstallString", &format!("\"{path}\" --uninstall")),
@@ -120,6 +144,7 @@ pub fn install() -> Done {
     }
     if from != to {
         // From now on Windows starts the installed copy, not the downloaded one.
+        succeed(&to)?;
         if autostart() {
             start_with_windows(&to)?;
         }
@@ -130,7 +155,7 @@ pub fn install() -> Done {
 
 /// After an update: *Installed apps* in Windows should show the version that is there now.
 pub fn refresh() {
-    let to = home().join("Ttaskbar.exe");
+    let to = home().join("ATDesktop.exe");
     if exe() != to || util::reg_text(HKEY_CURRENT_USER, REMOVE, "DisplayVersion").is_none() {
         return;
     }
@@ -142,10 +167,10 @@ pub fn refresh() {
 /// Undo all of it. Settings and lists are deleted only when the user says so.
 pub fn uninstall() -> Done {
     let ask = |text: &str, kind| unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from(APP), kind | MB_SETFOREGROUND) };
-    if ask(tr("Remove T taskbar from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
+    if ask(tr("Remove AT Desktop from this computer?"), MB_YESNO | MB_ICONQUESTION) != IDYES {
         return Ok(());
     }
-    let to = home().join("Ttaskbar.exe");
+    let to = home().join("ATDesktop.exe");
     call(Call::Quit);
     std::thread::sleep(Duration::from_millis(1500));
     taskbar::restore();
@@ -166,7 +191,7 @@ pub fn uninstall() -> Done {
     } else if ours {
         smooth_core::store::forget(&util::data_dir());
     }
-    ask(tr("T taskbar has been removed."), MB_OK | MB_ICONINFORMATION);
+    ask(tr("AT Desktop has been removed."), MB_OK | MB_ICONINFORMATION);
     if exe() == to {
         // A running program cannot delete itself, so a command does it a moment later:
         // this one file, and its folder if nothing else is in it.
@@ -184,7 +209,7 @@ pub fn failed(e: &Error) {
         return eprintln!("{e}");
     }
     unsafe {
-        MessageBoxW(None, &HSTRING::from(e.message()), w!("T taskbar"), MB_OK | MB_ICONERROR);
+        MessageBoxW(None, &HSTRING::from(e.message()), w!("AT Desktop"), MB_OK | MB_ICONERROR);
     }
 }
 

@@ -9,7 +9,7 @@ use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
 use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
-use smooth_core::store::{OwnEvent, ScreenTime, Todo};
+use smooth_core::store::{OwnEvent, ScreenTime, Todo, Water};
 use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
 use smooth_platform as os;
@@ -45,6 +45,28 @@ pub enum What {
     Tip(String),
     Settings(Page),
     Welcome(u8),
+    /// The black island at the top edge: at rest, or open on a page.
+    Notch(Option<Nook>),
+}
+
+/// The pages of the notch, in order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Nook {
+    #[default]
+    Home,
+    Music,
+    Calendar,
+    Water,
+    Tasks,
+    Focus,
+    Shelf,
+    Clips,
+    System,
+    Control,
+    Weather,
+}
+impl Nook {
+    pub const ALL: [Nook; 11] = [Nook::Home, Nook::Music, Nook::Calendar, Nook::Water, Nook::Tasks, Nook::Focus, Nook::Shelf, Nook::Clips, Nook::System, Nook::Control, Nook::Weather];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,6 +100,7 @@ pub enum Page {
     General,
     Look,
     Bar,
+    Notch,
     Home,
     Search,
     Alerts,
@@ -88,7 +111,7 @@ pub enum Page {
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Notch, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -128,6 +151,8 @@ pub enum Slide {
     IconSize,
     Wave,
     Corner(Corner),
+    /// How solid Touch is while closed.
+    Opacity,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -229,6 +254,8 @@ pub enum Act {
     Town(Town),
     Set(Change),
     Autostart(bool),
+    /// Copy the program to where programs belong, and go on from there.
+    Install,
     Claude(Claude),
     /// Ask for a new version now.
     LookForUpdate,
@@ -236,6 +263,18 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+    // On the notch.
+    NookOpen,
+    Nook(Nook),
+    NookStep(i32),
+    NookPin,
+    /// Its date can be dragged; a click on it does nothing.
+    NookMove,
+    NookPower(bool),
+    Drink(u32),
+    DrinkUndo,
+    /// Wi-Fi and Bluetooth together.
+    Airplane(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -438,6 +477,17 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// This is the installed copy.
+    pub installed: bool,
+
+    pub nook: Nook,
+    pub nook_open: bool,
+    pub nook_pinned: bool,
+    /// Its power button was pressed and waits for what to do.
+    pub nook_power: bool,
+    /// It follows the pointer.
+    pub nook_held: bool,
+    pub water: Water,
 }
 
 impl State {
@@ -518,6 +568,13 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            installed: false,
+            nook: Nook::Home,
+            nook_open: false,
+            nook_pinned: false,
+            nook_power: false,
+            nook_held: false,
+            water: Water::default(),
         }
     }
     pub fn today(&self) -> Date {
@@ -610,13 +667,13 @@ impl State {
             Pill::Code
         } else if self.timer.is_some() {
             Pill::Timer
-        } else if self.track.as_ref().is_some_and(|t| t.playing) {
+        } else if self.cfg.bar.music && self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.track.is_some() {
+        } else if self.cfg.bar.music && self.track.is_some() {
             Pill::Media
         } else {
             Pill::Idle
@@ -705,6 +762,30 @@ mod tests {
             assert_eq!((v.len(), v[0].0, v[0].1), (1, day.at(0), day.add(1).at(0)));
         }
         assert!(st.agenda(d.add(2)).is_empty());
+    }
+    #[test]
+    fn music_stays_off_the_bar_when_told() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        for playing in [true, false] {
+            st.track = Some(os::media::Track {
+                app: String::new(),
+                title: "Song".into(),
+                artist: String::new(),
+                cover: None,
+                playing,
+                position: 0.0,
+                duration: 1.0,
+                at: Instant::now(),
+                can_next: false,
+                can_prev: false,
+                can_seek: false,
+                sources: 1,
+            });
+            st.cfg.bar.music = true;
+            assert_eq!(st.pill(), Pill::Media);
+            st.cfg.bar.music = false;
+            assert_eq!(st.pill(), Pill::Idle);
+        }
     }
     #[test]
     fn the_pill_shows_events_of_your_own() {

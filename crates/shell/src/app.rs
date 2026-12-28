@@ -85,6 +85,9 @@ pub enum Tick {
     Restyle,
     Display,
     Trim,
+    /// The pointer has rested on the notch, or has left it.
+    NookIn,
+    NookOut,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
@@ -113,6 +116,7 @@ pub struct Unsaved {
     pub own: bool,
     pub stash: bool,
     pub screen: bool,
+    pub water: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -240,6 +244,11 @@ pub struct App {
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
     quit: bool,
+    /// When the notch last showed another page.
+    pub nook_turned: Option<Instant>,
+    pub drank: Instant,
+    /// Whether Wi-Fi and Bluetooth were on before both were switched off.
+    pub grounded: Option<(bool, bool)>,
 }
 
 pub fn file(name: &str) -> PathBuf {
@@ -266,9 +275,11 @@ impl App {
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
+        st.water = store::load(&file("water.json"));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
+        st.installed = crate::install::installed();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -337,6 +348,9 @@ impl App {
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
+            nook_turned: None,
+            drank: Instant::now(),
+            grounded: None,
         };
         a.tidy();
         if a.st.stash.forget_codes() {
@@ -498,15 +512,17 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
+        let nook = self.st.nook_open && self.visible && !self.game;
+        let work = nook && (self.st.nook == Nook::System || self.st.nook == Nook::Home && self.st.cfg.notch.work);
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let stats = widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
+        let stats = work || widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
             // Real numbers as soon as possible: the processor's load needs two looks.
             self.after(
                 Tick::Stats,
                 if self.st.cpu.len() < 2 {
                     250
-                } else if widget.is_some() {
+                } else if widget.is_some() || work {
                     1000
                 } else {
                     2000
@@ -522,7 +538,7 @@ impl App {
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
-        } else if home && playing {
+        } else if (home || nook && matches!(self.st.nook, Nook::Home | Nook::Music)) && playing {
             self.after(Tick::Second, 1000);
         }
         // When does what the pill shows run out?
@@ -556,13 +572,14 @@ impl App {
                 self.dirty |= topic::CLOCK | topic::AGENDA;
                 self.power();
                 self.screen_time();
+                self.thirst();
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }
-                self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+                self.dirty |= topic::TIMER | if self.st.nook_open || self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
             }
             Tick::Stats => {
                 let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -572,7 +589,7 @@ impl App {
                 let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
                 let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
                 let ask = StatsAsk {
-                    disks: widget == Some(Island::Disk) || disk_bar,
+                    disks: widget == Some(Island::Disk) || disk_bar || self.st.nook_shows(Nook::System),
                     disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
                     top: match widget {
                         Some(Island::Memory) => Some(true),
@@ -663,10 +680,7 @@ impl App {
                 }
             }
             Tick::Towns => {
-                let q = self.st.draft(Field::Town).trim().to_string();
-                if q.chars().count() >= 2 {
-                    jobs::towns(&self.link, &q);
-                }
+                self.look_for_towns();
             }
             Tick::Rescan => {
                 let cmd = match self.panel() {
@@ -738,6 +752,8 @@ impl App {
                 }
             }
             Tick::TrayMenu => self.tray_foreground(true),
+            Tick::NookIn => self.nook_in(),
+            Tick::NookOut => self.nook_out(),
         }
     }
 
@@ -750,6 +766,10 @@ impl App {
                     return;
                 }
                 self.active = on;
+                if !on && self.nook_typing() {
+                    self.set_field(None);
+                    self.before = 0;
+                }
                 if self.tray_menu.is_some() {
                     self.tray_foreground(false);
                     return;
@@ -1309,6 +1329,7 @@ impl App {
     pub fn start_over(&mut self) {
         (self.shown, self.hover, self.pointer, self.focus, self.switch_cursor) = (Shown::default(), None, None, None, None);
         self.grab = crate::input::Grab::None;
+        (self.st.nook_open, self.st.nook_held) = (false, false);
         self.gfx.recover();
         if self.build().is_ok() {
             if self.failed >= GIVE_BACK {
@@ -2075,8 +2096,8 @@ impl App {
         self.after(Tick::Clean, 40_000);
         let own = own.to_string();
         match news {
-            Some(News::Updated) if release::UPDATES => self.say_update(&tr("T taskbar is now {}").replace("{}", &own), tr("Click to see what is new")),
-            Some(News::Failed(v)) => self.say_update(&tr("T taskbar {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
+            Some(News::Updated) if release::UPDATES => self.say_update(&tr("AT Desktop is now {}").replace("{}", &own), tr("Click to see what is new")),
+            Some(News::Failed(v)) => self.say_update(&tr("AT Desktop {} did not start").replace("{}", &v), &tr("So this is {} again").replace("{}", &own)),
             _ => {}
         }
     }
@@ -2121,7 +2142,7 @@ impl App {
             if looking {
                 return;
             }
-            self.say_update(&tr("T taskbar {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
+            self.say_update(&tr("AT Desktop {} is here").replace("{}", &v.to_string()), tr("Click to see what is new"));
         }
     }
     /// A timer goes on in the next copy.
@@ -2244,6 +2265,9 @@ impl App {
         }
         if u.screen {
             ok &= store::save(&file("screen.json"), &st.screen).is_ok();
+        }
+        if u.water {
+            ok &= store::save(&file("water.json"), &st.water).is_ok();
         }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.

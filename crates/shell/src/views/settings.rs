@@ -22,6 +22,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::APPS, tr("Bar")),
+        Page::Notch => (g::UP, tr("Touch")),
         Page::Home => (g::HOME, tr("Home panel")),
         Page::Search => (g::SEARCH, tr("Start and search")),
         Page::Alerts => (g::BELL, tr("Notifications")),
@@ -210,6 +211,11 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, tr("24 h") => Clock::H24, tr("12 h") => Clock::H12));
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
+            if st.installed {
+                l.button(tr("Installed on this computer"), tr("Remove it under Installed apps in Windows"), tr("Open settings"), Act::Url("ms-settings:appsfeatures".into()));
+            } else {
+                l.button(tr("Install on this computer"), tr("Copies itself to your programs, so this file can be moved or deleted"), tr("Install"), Act::Install);
+            }
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
             l.toggle(tr("Replace the taskbar"), tr("The Windows taskbar hides while this runs"), cfg.general.replace_taskbar, |c| c.general.replace_taskbar ^= true);
             l.toggle(tr("Step aside for games"), tr("Hides the bar in full-screen games. Win and Alt+Tab follow your shortcut settings"), cfg.games.step_aside, |c| c.games.step_aside ^= true);
@@ -276,6 +282,7 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
             l.section(tr("Islands"));
+            l.toggle(tr("Music on the bar"), tr("Touch shows what plays either way"), cfg.bar.music, |c| c.bar.music ^= true);
             l.note(tr("Drag islands along the bar to arrange them."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
@@ -311,6 +318,29 @@ fn rows(l: &mut List, p: Page) {
                 let k = id.clone();
                 l.button(&st.app_name(id), tr("Hidden from the bar"), tr("Show again"), Act::Set(Rc::new(move |c| c.bar.hidden_apps.retain(|x| *x != k))));
             }
+        }
+        Page::Notch => {
+            let n = &cfg.notch;
+            l.section(tr("At the top edge"));
+            l.toggle(tr("Show Touch"), if cfg.bar.edge == Edge::Top { tr("Only while the bar is at the bottom") } else { "" }, n.on, |c| c.notch.on ^= true);
+            l.toggle(tr("Open when pointed at"), tr("Otherwise with a click"), n.hover, |c| c.notch.hover ^= true);
+            l.button(tr("Place"), tr("Drag it by its date to move it"), tr("Back to the middle"), Act::Set(Rc::new(|c| c.notch.at = 0.5)));
+            if let Some(q) = l.row(tr("Opacity at rest"), tr("Less lets more of the background through"), 250.0) {
+                let v = (n.opacity - Notch::CLEAREST) / (1.0 - Notch::CLEAREST);
+                l.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), v, None, tr("Opacity at rest"), Slide::Opacity);
+                let color = l.ui.c.text;
+                l.ui.right(&smooth_core::i18n::percent((n.opacity * 100.0).round()), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+            }
+            l.pick(tr("The first page shows"), "", picks!(n.work, notch.work; tr("Daily") => false, tr("Work") => true));
+            l.toggle(tr("Music on the bar"), tr("Touch shows what plays either way"), cfg.bar.music, |c| c.bar.music ^= true);
+            l.section(tr("Water"));
+            l.pick(tr("Goal for a day"), "", picks!(n.water_goal, notch.water_goal; "1.5 L" => 1500, "2 L" => 2000, "2.5 L" => 2500, "3 L" => 3000));
+            l.pick(tr("One glass"), "", picks!(n.glass, notch.glass; "150 ml" => 150, "200 ml" => 200, "250 ml" => 250, "330 ml" => 330, "500 ml" => 500));
+            l.toggle(tr("Remind me every hour"), tr("Between 8 and 21 o’clock, until the goal is reached"), n.remind, |c| c.notch.remind ^= true);
+            l.section(tr("Focus"));
+            l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
+            l.section(tr("Weather"));
+            l.button(tr("Town"), cfg.weather.town.as_ref().map_or("", |t| &t.name), tr("Choose"), Act::Open(What::Settings(Page::Feeds)));
         }
         Page::Home => {
             l.section(tr("What the pill opens"));
@@ -486,7 +516,7 @@ fn rows(l: &mut List, p: Page) {
         Page::Privacy => {
             l.section(tr("What stays here"));
             l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
-            l.note(tr("Login codes are forgotten when T taskbar closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
+            l.note(tr("Login codes are forgotten when AT Desktop closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
             l.note(tr("Only what you switch on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
@@ -500,7 +530,7 @@ fn rows(l: &mut List, p: Page) {
             match (&u.stage, u.newer()) {
                 _ if !UPDATES => drop(l.row(&title, "", 0.0)),
                 (Stage::Fetching(_) | Stage::Ready, _) => drop(l.row(&title, tr("Fetching the new version"), 0.0)),
-                (_, Some(r)) => l.button(&title, &tr("T taskbar {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
+                (_, Some(r)) => l.button(&title, &tr("AT Desktop {} is here").replace("{}", &r.version.to_string()), tr("See what is new"), Act::Open(What::Update)),
                 (Stage::Looking, _) => drop(l.row(&title, tr("Looking for a new version…"), 0.0)),
                 (Stage::Failed(e), _) => l.button(&title, e, tr("Look again"), Act::LookForUpdate),
                 (Stage::Rest, None) if u.looked.is_some() => l.button(&title, &format!("{} · {}", tr("This is the newest version"), last()), tr("Look again"), Act::LookForUpdate),

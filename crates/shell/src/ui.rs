@@ -86,6 +86,12 @@ pub mod g {
     pub const EDIT: char = '\u{E70F}';
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';
+    pub const PINNED: char = '\u{E840}';
+    pub const MUSIC: char = '\u{EC4F}';
+    pub const PLANE: char = '\u{E709}';
+    pub const CROP: char = '\u{E7A8}';
+    pub const DROP: char = '\u{EB42}';
+    pub const SLIDERS: char = '\u{E9E9}';
     pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
     pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }
@@ -148,6 +154,8 @@ pub enum Drawn {
     Mark,
     /// A picture with a red frame: the app wants the user.
     Calling(Box<Drawn>),
+    /// A record with the cover in its middle, and whether it turns.
+    Disc(Option<Rc<Bitmap>>, bool),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -158,7 +166,64 @@ impl PartialEq for Drawn {
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
             (Drawn::Calling(a), Drawn::Calling(b)) => a == b,
+            (Drawn::Disc(a, x), Drawn::Disc(b, y)) => x == y && a.as_ref().map(Rc::as_ptr) == b.as_ref().map(Rc::as_ptr),
             _ => false,
+        }
+    }
+}
+
+/// Something that drifts by without an end, below what is painted.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Flow {
+    pub r: Rect,
+    /// How much of it shows, from the left.
+    pub shown: f32,
+    pub kind: FlowKind,
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum FlowKind {
+    /// A wavy line.
+    Line(Color),
+    /// Water in a round glass, this full.
+    Water(f32),
+}
+impl Flow {
+    /// After how many units it repeats itself.
+    pub fn long(&self) -> f32 {
+        match self.kind {
+            FlowKind::Line(_) => 24.0,
+            FlowKind::Water(_) => 84.0,
+        }
+    }
+    pub fn round(&self) -> f32 {
+        match self.kind {
+            FlowKind::Line(_) => 0.0,
+            FlowKind::Water(_) => self.r.h / 2.0,
+        }
+    }
+    pub fn time(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(match self.kind {
+            FlowKind::Line(_) => 2100,
+            FlowKind::Water(_) => 3600,
+        })
+    }
+    /// One repetition more than fits into its place.
+    pub fn paint(&self, p: &Painter) {
+        let a = p.area();
+        let wave = |y: f32, high: f32, turn: f32| -> Vec<(f32, f32)> {
+            (0..=(a.w / 2.0) as usize + 1).map(|i| (i as f32 * 2.0, y + high * (i as f32 * 2.0 / self.long() * std::f32::consts::TAU + turn).sin())).collect()
+        };
+        match self.kind {
+            FlowKind::Line(c) => p.line(&wave(a.cy(), 4.2, 0.0), 3.4, c),
+            FlowKind::Water(v) => {
+                let c = smooth_core::color::rgb;
+                p.fill(a, 0.0, c(0x243242));
+                if v > 0.0 {
+                    let y = a.h * (1.0 - v);
+                    p.below(&wave(y - 3.0, 2.6, 2.1), (y - 3.0, a.h), (c(0x62a5e0).alpha(0.44), c(0x62a5e0).alpha(0.44)));
+                    p.below(&wave(y, 2.6, 0.0), (y, a.h), (c(0x7db8ec), c(0x2a72d8)));
+                }
+            }
         }
     }
 }
@@ -174,6 +239,7 @@ pub struct Out {
     pub ring: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
+    pub flow: Option<Flow>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
@@ -443,6 +509,36 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             calling(p, r);
         }
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Disc(cover, _) => {
+            use smooth_core::color::rgb;
+            let (x, y, q) = (r.cx(), r.cy(), r.h / 2.0);
+            p.circle(x, y, q - 1.0, rgb(0x151517));
+            let ring = |q: f32, w: f32, from: f32, to: f32, c: u32| p.arc(x, y, q, w, from, to, rgb(c));
+            ring(q - 1.0, 1.2, 0.0, 1.0, 0x343438);
+            let mut at = q * 0.53;
+            while at < q - 4.0 {
+                ring(at, 1.0, 0.0, 1.0, 0x242427);
+                at += 4.0;
+            }
+            // Where the light falls on it.
+            for i in 0..3 {
+                let (at, half) = (q * (0.62 + i as f32 * 0.12), 0.061 - i as f32 * 0.014);
+                ring(at, 1.3, 0.125 - half, 0.125 + half, 0x77777e);
+                ring(at, 1.3, 0.625 - half, 0.625 + half, 0x77777e);
+            }
+            let l = q * 0.94;
+            let label = r.center(l, l);
+            match cover {
+                Some(b) => {
+                    p.image(b, label, l / 2.0, 1.0);
+                    p.circle(x, y, 4.0, Color::BLACK);
+                }
+                None => {
+                    p.circle(x, y, l / 2.0, rgb(0x3b2870));
+                    p.icon(g::MUSIC, label, l * 0.4, Color::WHITE);
+                }
+            }
+        }
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

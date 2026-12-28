@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev};
-use smooth_core::config::{Bar, Island};
+use smooth_core::config::{Bar, Island, Notch};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item, move_line};
@@ -43,6 +43,8 @@ pub enum Grab {
     Line(usize),
     /// A window hanging on the pointer by its picture.
     Window,
+    /// The notch, and how far from its middle it is held.
+    Nook(f32),
 }
 
 /// Pointer travel that turns a click into a drag.
@@ -174,7 +176,11 @@ impl App {
             }
             Grab::Slide(s, r, thick) => {
                 let (s, r, thick) = (s.clone(), *r, *thick);
-                self.slide(&s, r, thick, x);
+                self.slide(&s, r, thick, x, y);
+            }
+            Grab::Nook(grip) => {
+                let grip = *grip;
+                self.drag_nook(n, x, grip);
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
@@ -235,6 +241,7 @@ impl App {
         let win = self.screens[n].input;
         let hit = at.and_then(|(x, y)| self.screens[n].hit(&self.st, x, y)).filter(|(s, _)| self.shown.menu.is_none() || *s == Slot::Menu).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
+        self.nook_pointed(matches!(hit, Some((_, Slot::Nook, _))));
         let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
         if hit == self.hover {
             if let (true, Some((x, _))) = (over_apps, at) {
@@ -395,13 +402,17 @@ impl App {
         }
         win::capture(Some(h));
         self.grab = match (&spot.act, button) {
+            (Act::NookMove, Button::Left) => Grab::Nook(self.grip_nook(n, x)),
             (Act::Slide(s), Button::Left) => {
                 let thick = spot.r.h > 26.0;
-                self.slide(s, r, thick, x);
+                self.slide(s, r, thick, x, y);
                 Grab::Slide(s.clone(), r, thick)
             }
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
+                if slot == Slot::Nook {
+                    self.nook_type(h);
+                }
                 self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
                 Grab::Text(*f, slot)
             }
@@ -498,6 +509,7 @@ impl App {
             }
             Grab::Window => self.drop_window(),
             Grab::Line(_) => self.drop_line(),
+            Grab::Nook(_) => self.st.nook_held = false,
             _ => {}
         }
         // What was pressed may have taken the bar off this screen.
@@ -530,12 +542,15 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Grab::Line(_) => self.drop_line(),
+            Grab::Nook(_) => self.st.nook_held = false,
             Grab::Text(..) => {}
         }
     }
 
-    fn slide(&mut self, s: &Slide, r: Rect, thick: bool, x: f32) {
-        let v = if thick { (x - r.x - r.h / 2.0) / (r.w - r.h) } else { (x - r.x) / r.w };
+    fn slide(&mut self, s: &Slide, r: Rect, thick: bool, x: f32, y: f32) {
+        let v = if r.h > r.w {
+            App::upright(r, y)
+        } else if thick { (x - r.x - r.h / 2.0) / (r.w - r.h) } else { (x - r.x) / r.w };
         self.slide_to(s, v.clamp(0.0, 1.0));
     }
     pub fn slide_to(&mut self, s: &Slide, v: f32) {
@@ -568,6 +583,7 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
+            Slide::Opacity => self.set(|c| c.notch.opacity = ((Notch::CLEAREST + (1.0 - Notch::CLEAREST) * v) * 100.0).round() / 100.0),
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::Corner(k) => self.set(|c| c.corners.set(*k, k.most() * v)),
             Slide::Wave => self.set(|c| c.bar.wave = (Bar::WAVE_MIN + (Bar::WAVE_MAX - Bar::WAVE_MIN) * v).round()),
@@ -664,10 +680,16 @@ impl App {
             }
             return;
         }
-        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+        let scrolled = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
         });
+        if slot == Slot::Nook && self.st.nook_open && !matches!(scrolled, Some(Ok(true))) {
+            // One page for each turn of the wheel, however fine its steps are.
+            if self.nook_turned.is_none_or(|t| t.elapsed() > Duration::from_millis(260)) {
+                self.step_nook(if delta < 0 { 1 } else { -1 });
+            }
+        }
         self.hover = None;
         self.point(n, Some((x, y)));
         self.point_clip();
@@ -838,7 +860,10 @@ impl App {
             return;
         }
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
-        if self.shown.panel.is_none() && self.shown.menu.is_none() {
+        if self.nook_typing() && k == VK_ESCAPE {
+            return self.close_nook();
+        }
+        if self.shown.panel.is_none() && self.shown.menu.is_none() && !self.nook_typing() {
             return;
         }
         let menu = self.shown.menu.is_some();
@@ -919,6 +944,9 @@ impl App {
     }
     /// The surface that has the keyboard.
     pub fn front(&self) -> Option<(usize, Slot)> {
+        if self.nook_typing() && self.shown.menu.is_none() {
+            return Some((self.screens.iter().position(|s| s.m.id == self.st.main)?, Slot::Nook));
+        }
         let p = self.shown.menu.as_ref().or(self.shown.panel.as_ref())?;
         let n = self.screens.iter().position(|s| s.m.id == p.monitor)?;
         let slot = [Slot::Menu, Slot::Sheet, Slot::Pop].into_iter().find(|s| self.screens[n].surface(*s).is_some());
@@ -1282,6 +1310,9 @@ impl App {
                 self.last = (sx, sy);
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].desktop_point(sx, sy);
+                if matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Nook, _))) {
+                    return self.nook_dragged();
+                }
                 let on_pill = matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Bar(Island::Pill), _)));
                 if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
@@ -1291,7 +1322,10 @@ impl App {
                 }
                 self.cancel(Tick::Unhover);
             }
-            None => self.after(Tick::Unhover, 350),
+            None => {
+                self.after(Tick::Unhover, 350);
+                self.nook_pointed(false);
+            }
         }
     }
     pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
@@ -1302,6 +1336,7 @@ impl App {
             self.keep(StashKind::Text(t));
         }
         self.after(Tick::Unhover, 1200);
+        self.after(Tick::NookOut, 2500);
     }
     /// Asked for by a screen reader.
     pub fn asked(&mut self, h: isize, id: usize, what: Ask) {

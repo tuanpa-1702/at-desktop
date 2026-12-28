@@ -189,6 +189,13 @@ reaches it), whether the pointer called it back, whether something of it is open
 - To notice windows that come close, Smooth listens to the end of every move, and to changes of place only from the thread of the window in
   front: listened to globally, they are reported for everything that moves, the pointer included. A look every two seconds catches the rest.
 
+## Touch
+
+What the code calls the notch: one more piece of glass on the main screen (`Slot::Nook`), always dark, with its upper part above the edge so that only its lower corners are round. `views/notch.rs`
+draws the pages, `shell/nook.rs` opens and closes it. It is not a panel: it opens next to one, and takes the keyboard only while something is written on it.
+The waves and the turning record are pictures the compositor moves (`parts::Drift`, `parts::spin`), so they cost the program nothing. While it hangs there the
+window stays even when the bar is away, but not over something that is full screen.
+
 ## Moving windows
 
 A preview dragged out of the bar becomes a card of its own (`Overlay::haul`). It follows the pointer without a spring, on every
@@ -269,7 +276,7 @@ In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):
 | | |
 |---|---|
 | `config.toml` | settings; a wrong value falls back alone, an unreadable file is kept as `config.broken.toml` |
-| `todos.json`, `events.json`, `stash.json`, `screen.json` | your data |
+| `todos.json`, `events.json`, `stash.json`, `screen.json`, `water.json` | your data |
 | `stash` | the pictures that were copied |
 | `taskbar.txt` | there only while the taskbar is hidden |
 | `timer.json` | there only during an update: the timer that was running |

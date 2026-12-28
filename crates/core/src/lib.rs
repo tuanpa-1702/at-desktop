@@ -12,6 +12,7 @@ pub mod i18n;
 pub mod ics;
 pub mod layout;
 pub mod looks;
+pub mod lunar;
 pub mod quickadd;
 pub mod release;
 pub mod removal;
@@ -26,4 +27,4 @@ pub mod usage;
 pub use smooth_shapes::{color, geom, rect, Rect};
 
 /// The one place the product name lives.
-pub const APP: &str = "T taskbar";
+pub const APP: &str = "AT Desktop";

@@ -217,6 +217,59 @@ impl Marquee {
     }
 }
 
+/// A picture that repeats itself every `long` units and drifts along behind a window onto it, such as
+/// waves. The compositor moves it.
+pub struct Drift {
+    pub visual: ContainerVisual,
+    h: f32,
+    _picture: Layer,
+}
+impl Drift {
+    /// `r` is in pixels, `long` in units of the interface. `round`: corner radius of the window. `draw` paints one
+    /// repetition more than fits. Without a `time` for one repetition it stands still.
+    pub fn new(gfx: &Rc<Gfx>, r: Rect, scale: f32, long: f32, round: f32, time: Option<Duration>, draw: impl FnOnce(&mut crate::Painter)) -> Result<Drift> {
+        let c = &gfx.compositor;
+        let visual = c.CreateContainerVisual()?;
+        visual.SetOffset(v3(r.x, r.y))?;
+        visual.SetSize(v2(r.w, r.h))?;
+        if round > 0.0 {
+            let g = c.CreateRoundedRectangleGeometry()?;
+            g.SetSize(v2(r.w, r.h))?;
+            g.SetCornerRadius(v2(round, round))?;
+            visual.SetClip(&c.CreateGeometricClipWithGeometry(&g)?)?;
+        } else {
+            visual.SetClip(&c.CreateInsetClip()?)?;
+        }
+        let picture = gfx.layer()?;
+        picture.paint(r.w / scale + long, r.h / scale, scale, draw)?;
+        visual.Children()?.InsertAtTop(&picture.visual)?;
+        if let Some(t) = time {
+            let a = c.CreateScalarKeyFrameAnimation()?;
+            a.InsertKeyFrame(0.0, -long * scale)?;
+            a.InsertKeyFrameWithEasingFunction(1.0, 0.0, &c.CreateLinearEasingFunction()?)?;
+            a.SetDuration(span(t))?;
+            a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+            picture.visual.StartAnimation(h!("Offset.X"), &a)?;
+        }
+        Ok(Drift { visual, h: r.h, _picture: picture })
+    }
+    /// Show only this much of it, from the left.
+    pub fn width(&self, w: f32) -> Result<()> {
+        self.visual.SetSize(v2(w.max(0.0), self.h))
+    }
+}
+
+/// Turn a visual around its middle for as long as `time` is given, one round in that time. It stops where it is.
+pub fn spin(v: &Visual, time: Option<Duration>) -> Result<()> {
+    let Some(t) = time else { return v.StopAnimation(h!("RotationAngleInDegrees")) };
+    let c = v.Compositor()?;
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    a.InsertExpressionKeyFrameWithEasingFunction(1.0, h!("this.StartingValue + 360"), &c.CreateLinearEasingFunction()?)?;
+    a.SetDuration(span(t))?;
+    a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+    v.StartAnimation(h!("RotationAngleInDegrees"), &a)
+}
+
 /// Let a strip of scrolled content fade out at the edges of its view instead of being cut off.
 /// `scroller` moves the strips, `y` is the strip's place on it, `view` and `total` are heights.
 pub fn soft_edges(gfx: &Gfx, strip: &Layer, scroller: &Visual, y: f32, view: f32, total: f32, soft: f32) -> Result<()> {

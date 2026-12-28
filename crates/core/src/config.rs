@@ -178,13 +178,15 @@ pub struct Notch {
     pub glass: u32,
     /// Say something after an hour without a drink.
     pub remind: bool,
+    /// The pages left out, by their names in small letters.
+    pub hidden: Vec<String>,
 }
 impl Notch {
     pub const CLEAREST: f32 = 0.2;
 }
 impl Default for Notch {
     fn default() -> Self {
-        Self { on: true, hover: true, at: 0.5, opacity: 0.55, work: false, water_goal: 2000, glass: 200, remind: false }
+        Self { on: true, hover: true, at: 0.5, opacity: 0.55, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![] }
     }
 }
 
@@ -268,6 +270,11 @@ pub struct Bar {
     pub apps_on: AppsOn,
     /// One background from edge to edge, with lines between the parts instead of islands.
     pub full_width: bool,
+    /// The apps in the middle, everything else in the corners. Not together with a full bar.
+    pub dock: bool,
+    /// Beside a dock: the pill while it has nothing to tell, and the clock with the status.
+    pub greeting: bool,
+    pub status: bool,
     /// How much of a full bar each part takes, 0-1, once a line was moved.
     pub shares: BTreeMap<Island, f32>,
     /// The same on the other screens, which show fewer apps.
@@ -315,7 +322,7 @@ impl Bar {
 impl Bar {
     /// A full bar has no islands that could grow.
     pub fn floats(&self) -> bool {
-        self.floating_panels || self.full_width
+        self.floating_panels || self.full_width || self.dock
     }
     pub fn shares_on(&self, main: bool) -> &BTreeMap<Island, f32> {
         if main {
@@ -460,6 +467,9 @@ impl Default for Bar {
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             full_width: false,
+            dock: false,
+            greeting: true,
+            status: true,
             shares: BTreeMap::new(),
             side_shares: BTreeMap::new(),
             floating_panels: false,
@@ -579,6 +589,7 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        self.bar.dock &= !self.bar.full_width;
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         self.bar.wave = if self.bar.wave.is_finite() { self.bar.wave.clamp(Bar::WAVE_MIN, Bar::WAVE_MAX).round() } else { Bar::WAVE };
@@ -711,6 +722,7 @@ mod tests {
         let mut c = Config::parse("[bar]\nfull_width = true\n[bar.shares]\napps = 0.5\nscreen-time = 7.0\npill = nan\n");
         assert_eq!(c.bar.shares, BTreeMap::from([(Island::Apps, 0.5)]));
         assert!(c.bar.floats() && !c.bar.floating_panels);
+        assert!(!Config::parse("[bar]\nfull_width = true\ndock = true\n").bar.dock && Config::parse("[bar]\ndock = true\n").bar.floats());
         c.bar.set_shares(false, [(Island::ShowDesktop, 0.25)]);
         assert!(c.bar.shares_on(false).len() == 1 && !c.bar.shares_on(true).contains_key(&Island::ShowDesktop));
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);

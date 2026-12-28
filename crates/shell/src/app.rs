@@ -246,6 +246,7 @@ pub struct App {
     quit: bool,
     /// When the notch last showed another page.
     pub nook_turned: Option<Instant>,
+    pub swipe: smooth_core::swipe::Swipe,
     pub drank: Instant,
     /// Whether Wi-Fi and Bluetooth were on before both were switched off.
     pub grounded: Option<(bool, bool)>,
@@ -349,6 +350,7 @@ impl App {
             pins_were: vec![],
             quit: false,
             nook_turned: None,
+            swipe: Default::default(),
             drank: Instant::now(),
             grounded: None,
         };
@@ -1698,11 +1700,11 @@ impl App {
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
             if !self.st.cfg.bar.floats() || crate::overlay::panel_owner(&what).is_none() {
-                return [island, Island::Pill, Island::Status].into_iter().find_map(|i| s.island(i));
+                return [island, Island::Pill, Island::Status, Island::Apps].into_iter().find_map(|i| s.island(i));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
             let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
-            let bar = [island, Island::Pill, Island::Status].into_iter().find_map(|i| s.surface(Slot::Bar(i)))?;
+            let bar = [island, Island::Pill, Island::Status, Island::Apps].into_iter().find_map(|i| s.surface(Slot::Bar(i)))?;
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });

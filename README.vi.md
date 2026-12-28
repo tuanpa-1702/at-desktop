@@ -10,7 +10,7 @@
 
 ## Touch
 
-Khi thu gọn, Touch hiện giờ, bài đang phát hoặc hẹn giờ, và để lộ nền phía sau. Rê chuột vào thì mở, rời đi thì tự thu nhỏ. Lật trang bằng con lăn, mũi tên hoặc chấm tròn.
+Khi thu gọn, Touch hiện giờ, bài đang phát hoặc hẹn giờ, và để lộ nền phía sau. Rê chuột vào thì mở ở trang đầu, rời đi thì tự thu nhỏ. Lật trang bằng cách vuốt hai ngón trên touchpad, con lăn, mũi tên hoặc chấm tròn; trang nào không cần thì tắt đi.
 
 | Nhạc | Control Center |
 |---|---|
@@ -26,7 +26,9 @@ Ngoài ra còn các trang việc cần làm, kệ tệp, clipboard và hệ th�
 
 ## Taskbar
 
-- **Nền liền hết chiều ngang**, các phần ngăn nhau bằng vạch đứng. Kéo vạch để đổi chiều rộng; tỉ lệ được lưu riêng cho màn hình chính và màn hình phụ.
+![Dock: ứng dụng ở giữa, phần còn lại ở hai góc](docs/images/dock.png)
+
+- **Ba kiểu:** dải liền hết chiều ngang, kéo vạch ngăn để đổi chiều rộng từng phần; Dock với ứng dụng ở giữa như macOS; hoặc các đảo rời nằm cạnh nhau.
 - **Biểu tượng đồng đều:** mỗi ứng dụng nằm trong một ô vuông bo góc cùng cỡ, kiểu macOS.
 - **Hiệu ứng lướt sóng:** ứng dụng nhô lên khi chuột lướt qua, chỉnh được độ cao.
 - **Viền đỏ** quanh ứng dụng đang có thông báo. Viền tự mất khi ứng dụng ngừng báo, hoặc bấm chuột phải → *Đánh dấu đã đọc*.
@@ -63,7 +65,8 @@ Cần Windows 11 bản x64. Đã chạy trên bản dựng 26300.
 | Mọi cài đặt của Touch | *Settings → Touch* |
 | Độ mờ của Touch khi thu gọn | *Settings → Touch → Opacity at rest* |
 | Hiện nhạc trên taskbar hay chỉ trên Touch | *Settings → Bar → Music on the bar* |
-| Bật hoặc tắt nền liền | *Settings → Bar → Full width* |
+| Ẩn/hiện từng trang của Touch | *Settings → Touch → Pages on Touch* |
+| Dải liền, Dock hoặc đảo rời | *Settings → Bar → Shape of the bar* |
 | Hiện trên mọi màn hình | *Settings → Bar → On every screen* |
 | Khung biểu tượng, cỡ, độ cao của sóng | *Settings → Bar → Apps* |
 | Chỉnh độ bo góc | *Settings → Appearance → Corner rounding* |
@@ -72,7 +75,7 @@ Cài đặt nằm trong `%LOCALAPPDATA%\Smooth`, dùng chung với Smooth và T 
 
 ## Tài nguyên sử dụng
 
-Bản 2.1.2 trên Windows 11 bản dựng 26300, Core i5-1335U, tháng 12/2026:
+Đo với bản 2.1.2 trên Windows 11 bản dựng 26300, Core i5-1335U, tháng 12/2026:
 
 | | |
 |---|---|

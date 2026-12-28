@@ -137,9 +137,10 @@ pub fn draw(ui: &mut Ui, page: Option<Nook>) {
         ui.p.icon(gl, r, 9.0, ui.c.text);
         ui.spot(r, l, 11.0, Act::NookStep(by));
     }
-    let n = Nook::ALL.len() as f32;
+    let all = ui.st.nooks();
+    let n = all.len() as f32;
     let mut x = a.w / 2.0 - (n * 13.0 + 20.0) / 2.0;
-    for k in Nook::ALL {
+    for k in all {
         let w = if k == p { 33.0 } else { 13.0 };
         let r = rect(x, y + H - 20.0, w, 15.0);
         ui.p.fill(r.center(w - 7.0, 6.0), 3.0, if k == p { ui.c.text } else { ui.c.faint });

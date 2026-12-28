@@ -67,6 +67,10 @@ pub enum Nook {
 }
 impl Nook {
     pub const ALL: [Nook; 11] = [Nook::Home, Nook::Music, Nook::Calendar, Nook::Water, Nook::Tasks, Nook::Focus, Nook::Shelf, Nook::Clips, Nook::System, Nook::Control, Nook::Weather];
+    /// What the settings file calls it.
+    pub fn key(self) -> String {
+        format!("{self:?}").to_lowercase()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

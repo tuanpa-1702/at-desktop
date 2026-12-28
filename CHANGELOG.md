@@ -3,6 +3,18 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.2.0
+
+### New
+
+- **Dock:** the apps float in the middle of the edge, as on a Mac, with what tells something in the left corner and the status in the right one. Choose it under *Settings → Bar → Shape of the bar*, next to a full bar and islands. Both corners can be switched off there; the left one then only comes when there is something to tell.
+- Two fingers to the left or right on a touchpad turn the pages of Touch, one page for each swipe.
+- Every page of Touch can be switched off under *Settings → Touch → Pages on Touch*.
+
+### Changed
+
+- Touch always opens on its first page.
+
 ## 2.1.2
 
 The first release of AT Desktop, which continues T taskbar. The settings stay where they are.

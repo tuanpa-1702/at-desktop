@@ -25,6 +25,19 @@ impl State {
     pub fn has_nook(&self, monitor: isize) -> bool {
         self.cfg.notch.on && self.cfg.bar.edge == Edge::Bottom && monitor == self.main
     }
+    /// The pages to turn, never none. One that was opened by a link is among them while it is on show.
+    pub fn nooks(&self) -> Vec<Nook> {
+        let hidden = |p: &Nook| self.cfg.notch.hidden.contains(&p.key());
+        let all: Vec<_> = Nook::ALL.into_iter().filter(|p| !hidden(p) || *p == self.nook).collect();
+        if Nook::ALL.iter().all(hidden) {
+            return vec![Nook::Home];
+        }
+        all
+    }
+    /// Where it opens, whatever was looked at before: Home, or the first page that is not left out.
+    pub fn first_nook(&self) -> Nook {
+        Nook::ALL.into_iter().find(|p| !self.cfg.notch.hidden.contains(&p.key())).unwrap_or_default()
+    }
     pub fn nook_shows(&self, p: Nook) -> bool {
         self.nook_open && self.nook == p
     }
@@ -74,7 +87,7 @@ impl App {
         self.st.nook_open = true;
         self.st.now = util::local_now();
         self.st.day = self.st.today();
-        self.turn_to(self.st.nook);
+        self.turn_to(self.st.first_nook());
         self.nook_turned = None;
     }
     pub fn close_nook(&mut self) {
@@ -109,9 +122,12 @@ impl App {
         self.dirty |= topic::VIEW;
     }
     pub fn step_nook(&mut self, by: i32) {
-        let n = Nook::ALL.len() as i32;
-        let at = Nook::ALL.iter().position(|p| *p == self.st.nook).unwrap_or(0) as i32;
-        self.turn_to(Nook::ALL[(at + by).rem_euclid(n) as usize]);
+        let all = self.st.nooks();
+        let at = all.iter().position(|p| *p == self.st.nook).unwrap_or(0) as i32;
+        let next = all[(at + by).rem_euclid(all.len() as i32) as usize];
+        if next != self.st.nook {
+            self.turn_to(next);
+        }
     }
 
     // It has the keyboard only while something is being written on it.
@@ -246,5 +262,25 @@ impl App {
     /// How far a point is up on something that stands, 0–1.
     pub fn upright(r: Rect, y: f32) -> f32 {
         1.0 - ((y - r.y) / r.h.max(1.0)).clamp(0.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pages_can_be_left_out_but_not_all_of_them() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        assert_eq!(st.nooks(), Nook::ALL);
+        st.cfg.notch.hidden = vec!["water".into(), "clips".into(), "something else".into()];
+        assert!(st.nooks().len() == 9 && !st.nooks().contains(&Nook::Water));
+        // A link still leads there, and back.
+        st.nook = Nook::Water;
+        assert!(st.nooks().contains(&Nook::Water));
+        st.cfg.notch.hidden = Nook::ALL.map(Nook::key).to_vec();
+        assert_eq!((st.nooks(), st.first_nook()), (vec![Nook::Home], Nook::Home));
+        st.cfg.notch.hidden = vec!["home".into()];
+        assert_eq!(st.first_nook(), Nook::Music);
     }
 }

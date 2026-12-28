@@ -1,5 +1,5 @@
 //! Where the islands of one screen go.
-use crate::state::State;
+use crate::state::{Pill, State};
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
@@ -74,6 +74,61 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         (p.kind, rect(p.x, if bottom { line + rest / 2.0 - h } else { line - rest / 2.0 }, p.w, h))
     };
     placed.into_iter().map(place).collect()
+}
+
+/// The apps as a dock in the middle of the edge, what tells something in the left corner and the status in the right one.
+/// Screens other than the main one have the dock and the status. Fills in `ctx.apps`.
+pub fn dock(st: &State, sh: &Shared, ctx: &mut Ctx) -> Vec<(Island, Rect)> {
+    let main = ctx.monitor == st.main;
+    let item = |kind: Island| Item { kind, w: bar::size(st, sh, *ctx, kind).0 };
+    let b = &st.cfg.bar;
+    let shown = |i: &Island| match i {
+        Island::Apps => false,
+        Island::Status => b.status,
+        // Switched off, it still comes when there is something to tell.
+        Island::Pill => main && (b.greeting || st.pill() != Pill::Idle),
+        _ => main,
+    };
+    let (mut right, mut left): (Vec<_>, Vec<_>) =
+        st.cfg.bar.order.iter().copied().filter(shown).map(item).filter(|i| i.w > 0.0).partition(|i| matches!(i.kind, Island::Status | Island::Tray | Island::ShowDesktop));
+    // The button for the desktop belongs into the very corner.
+    right.sort_by_key(|i| i.kind == Island::ShowDesktop);
+    let n = st.tasks_on(ctx.monitor).len();
+    let room = |a: &[Item<Island>], b: &[Item<Island>]| ctx.w - 2.0 * MARGIN - a.iter().chain(b).map(|i| i.w + GAP).sum::<f32>();
+    let whole = 10.0 + bar::SLOT * (n + 1) as f32;
+    // Apps matter more than the widgets.
+    while room(&left, &right) < whole {
+        if let Some(k) = left.iter().rposition(|i| !i.kind.fixed()) {
+            left.remove(k);
+        } else if let Some(k) = right.iter().position(|i| !i.kind.fixed()) {
+            right.remove(k);
+        } else {
+            break;
+        }
+    }
+    ctx.apps = fit_apps(n, bar::SLOT, 10.0 + bar::SLOT, room(&left, &right));
+    let w = bar::size(st, sh, *ctx, Island::Apps).0;
+    let mut places: Vec<(Island, f32, f32)> = vec![];
+    let mut x = MARGIN;
+    for i in &left {
+        places.push((i.kind, x, i.w));
+        x += i.w + GAP;
+    }
+    let mut end = ctx.w - MARGIN;
+    let mut corner = vec![];
+    for i in right.iter().rev() {
+        end -= i.w;
+        corner.push((i.kind, end.floor(), i.w));
+        end -= GAP;
+    }
+    places.push((Island::Apps, ((ctx.w - w) / 2.0).min(end - w).max(x).round(), w));
+    places.extend(corner.into_iter().rev());
+    let bottom = st.cfg.bar.edge == Edge::Bottom;
+    let place = |(kind, x, w): (Island, f32, f32)| {
+        let h = if kind == Island::Pill { bar::pill_height(st) } else { bar::H };
+        (kind, rect(x, if bottom { ctx.h - MARGIN - h } else { MARGIN }, w, h))
+    };
+    places.into_iter().map(place).collect()
 }
 
 /// Where a bar from edge to edge lies.
@@ -185,6 +240,34 @@ mod tests {
             if w > 1000.0 {
                 assert!((all[1].1.w - w * 0.35).abs() <= 1.0, "{all:?}");
             }
+        }
+    }
+    #[test]
+    fn a_dock_is_in_the_middle_and_the_rest_in_the_corners() {
+        let sh = shared();
+        for (w, n) in [(1920.0, 6), (1536.0, 20), (1366.0, 9), (1080.0, 40), (800.0, 3)] {
+            let (mut ctx, mut st) = screen(w, 900.0);
+            st.cfg.bar.dock = true;
+            st.cfg.bar.order.push(Island::ShowDesktop);
+            st.tasks = (0..n).map(|i| smooth_core::tasks::Task { id: format!("app{i}"), windows: vec![], pinned: true }).collect();
+            let all = dock(&st, &sh, &mut ctx);
+            for must in [Island::Apps, Island::Pill, Island::Status] {
+                assert_eq!(all.iter().filter(|i| i.0 == must).count(), 1, "{must:?} on {w}");
+            }
+            assert!(all.windows(2).all(|p| p[0].1.right() <= p[1].1.x), "{all:?}");
+            assert!(all[0].1.x >= MARGIN && all.last().unwrap().1.right() <= w - MARGIN + 1.0, "{all:?}");
+            let apps = all.iter().find(|i| i.0 == Island::Apps).unwrap().1;
+            if n == 6 {
+                assert!((apps.cx() - w / 2.0).abs() <= 1.0, "{apps:?}");
+            }
+            assert!(ctx.apps == n || ctx.apps < n && !all.iter().any(|i| !i.0.fixed()), "widgets go before apps: {} of {n} on {w}", ctx.apps);
+            (st.cfg.bar.greeting, st.cfg.bar.status) = (false, false);
+            let has = |st: &State, ctx: &mut Ctx, i| dock(st, &sh, ctx).iter().any(|p| p.0 == i);
+            assert!(!has(&st, &mut ctx, Island::Pill) && !has(&st, &mut ctx, Island::Status) && has(&st, &mut ctx, Island::Apps));
+            st.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
+            assert!(has(&st, &mut ctx, Island::Pill), "it comes for the volume");
+            (st.main, ctx.monitor) = (1, 2);
+            assert!(dock(&st, &sh, &mut ctx).iter().all(|i| matches!(i.0, Island::Apps | Island::Status)));
         }
     }
     #[test]

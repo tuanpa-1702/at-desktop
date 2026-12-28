@@ -10,7 +10,7 @@
 
 ## Touch
 
-At rest it shows the time, what plays or the timer, and lets the background through. Point at it and it opens; move away and it closes. Turn the pages with the wheel, the arrows or the dots.
+At rest it shows the time, what plays or the timer, and lets the background through. Point at it and it opens on its first page; move away and it closes. Turn the pages with two fingers on the touchpad, the wheel, the arrows or the dots, and switch off those you do not need.
 
 | Music | Control Center |
 |---|---|
@@ -26,7 +26,9 @@ There are pages for to-dos, files, what you copied and the system as well, and t
 
 ## The bar
 
-- **One bar from edge to edge**, with a line between its parts. Drag a line to change the widths; they are kept separately for the main screen and the others.
+![The dock: apps in the middle, the rest in the corners](docs/images/dock.png)
+
+- **Three shapes:** one bar from edge to edge, whose parts can be resized by dragging the lines between them; a dock with the apps in the middle, as on a Mac; or islands side by side.
 - **Even icons:** every app sits in a rounded square of the same size, as on a Mac.
 - **Wave:** apps rise as the pointer passes over them, as high as you like.
 - **Red frame** around an app that wants you. It goes when the app stops calling, or with a right click → *Mark as read*.
@@ -63,7 +65,8 @@ Needs Windows 11 on x64. It has run on build 26300.
 | Everything about Touch | *Settings → Touch* |
 | How much of the background Touch lets through | *Settings → Touch → Opacity at rest* |
 | Music on the bar, or only on Touch | *Settings → Bar → Music on the bar* |
-| One bar from edge to edge | *Settings → Bar → Full width* |
+| Which pages Touch has | *Settings → Touch → Pages on Touch* |
+| Full width, dock or islands | *Settings → Bar → Shape of the bar* |
 | A bar on every screen | *Settings → Bar → On every screen* |
 | Tiles behind icons, their size, height of the wave | *Settings → Bar → Apps* |
 | Corner rounding | *Settings → Appearance → Corner rounding* |
@@ -72,7 +75,7 @@ Settings live in `%LOCALAPPDATA%\Smooth`, shared with Smooth and T taskbar, so o
 
 ## What it costs
 
-Version 2.1.2 on Windows 11 build 26300, Core i5-1335U, December 2026:
+Measured with version 2.1.2 on Windows 11 build 26300, Core i5-1335U, December 2026:
 
 | | |
 |---|---|

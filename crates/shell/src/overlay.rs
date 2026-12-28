@@ -377,7 +377,11 @@ impl Overlay {
         } else {
             self.least.clear();
             self.ctx.title = crate::ui::TITLE;
-            layout::islands(st, &sh, &mut self.ctx, grown)
+            if st.cfg.bar.dock && !self.alone {
+                layout::dock(st, &sh, &mut self.ctx)
+            } else {
+                layout::islands(st, &sh, &mut self.ctx, grown)
+            }
         };
         // Adding a pin changes the width of the whole bar. Keep the switches under the pointer.
         if matches!(panel.as_ref().map(|p| &p.what), Some(What::Quick(Quick::Tray))) {

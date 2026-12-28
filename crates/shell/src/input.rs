@@ -78,6 +78,7 @@ impl App {
             // Letting go ourselves also reports this, perhaps after the next press.
             Ev::Lost if !win::captured() => self.let_go(),
             Ev::Wheel(h, d, x, y) => self.wheel(h, d, x, y),
+            Ev::Side(h, d, x, y) => self.sideways(h, d, x, y),
             Ev::Key(k) => self.key_down(k),
             Ev::Char(c) => self.typed(c),
             Ev::Ime(ime) => self.ime(ime),
@@ -685,14 +686,28 @@ impl App {
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
         });
         if slot == Slot::Nook && self.st.nook_open && !matches!(scrolled, Some(Ok(true))) {
-            // One page for each turn of the wheel, however fine its steps are.
-            if self.nook_turned.is_none_or(|t| t.elapsed() > Duration::from_millis(260)) {
-                self.step_nook(if delta < 0 { 1 } else { -1 });
+            // One page for each turn of the wheel, and one for each swipe of two fingers.
+            let turn = if delta % 120 == 0 { Some(-delta.signum()).filter(|_| self.nook_turned.is_none_or(|t| t.elapsed() > Duration::from_millis(260))) } else { self.swipe.step(-delta, Instant::now()) };
+            if let Some(by) = turn {
+                self.step_nook(by);
             }
         }
         self.hover = None;
         self.point(n, Some((x, y)));
         self.point_clip();
+    }
+    /// Two fingers to the side turn the pages of Touch.
+    fn sideways(&mut self, h: isize, delta: i32, sx: i32, sy: i32) {
+        let Some(n) = self.index(h) else { return };
+        let (x, y) = self.screens[n].desktop_point(sx, sy);
+        if !self.st.nook_open || !matches!(self.grab, Grab::None) || !matches!(self.screens[n].hit(&self.st, x, y), Some((Slot::Nook, _))) {
+            return;
+        }
+        if let Some(by) = self.swipe.step(delta, Instant::now()) {
+            self.step_nook(by);
+            self.hover = None;
+            self.point(n, Some((x, y)));
+        }
     }
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
@@ -939,7 +954,7 @@ impl App {
     /// An action started from the keyboard happens on the open panel.
     pub fn keyboard(&self) -> At {
         let monitor = self.shown.panel.as_ref().map_or(self.st.monitor, |p| p.monitor);
-        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill).or_else(|| s.island(Island::Status))).unwrap_or_default();
+        let r = self.screens.iter().find(|s| s.m.id == monitor).and_then(|s| s.island(Island::Pill).or_else(|| s.island(Island::Status)).or_else(|| s.island(Island::Apps))).unwrap_or_default();
         At { monitor, slot: Slot::Pop, from: r, x: r.cx(), y: r.y }
     }
     /// The surface that has the keyboard.

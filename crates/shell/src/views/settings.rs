@@ -269,7 +269,18 @@ fn rows(l: &mut List, p: Page) {
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
             }
-            l.toggle(tr("Full width"), tr("Drag the lines on the bar to change the widths"), cfg.bar.full_width, |c| c.bar.full_width ^= true);
+            let shape = |full: bool, dock: bool| Rc::new(move |c: &mut Config| (c.bar.full_width, c.bar.dock) = (full, dock)) as Change;
+            let (full, dock) = (cfg.bar.full_width, cfg.bar.dock);
+            let sub = match (full, dock) {
+                (true, _) => tr("Drag the lines on the bar to change the widths"),
+                (_, true) => tr("The apps in the middle, everything else in the corners"),
+                _ => tr("Drag islands along the bar to arrange them."),
+            };
+            l.pick(tr("Shape of the bar"), sub, &[(tr("Full width"), full, shape(true, false)), (tr("Dock"), dock, shape(false, true)), (tr("Islands"), !full && !dock, shape(false, false))]);
+            if dock {
+                l.toggle(tr("Greeting in the left corner"), tr("Without it the pill only comes when there is something to tell"), cfg.bar.greeting, |c| c.bar.greeting ^= true);
+                l.toggle(tr("Clock and status in the right corner"), tr("Win + A opens quick settings without it, too"), cfg.bar.status, |c| c.bar.status ^= true);
+            }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
             l.pick(
                 tr("Hide by itself"),
@@ -333,6 +344,19 @@ fn rows(l: &mut List, p: Page) {
             }
             l.pick(tr("The first page shows"), "", picks!(n.work, notch.work; tr("Daily") => false, tr("Work") => true));
             l.toggle(tr("Music on the bar"), tr("Touch shows what plays either way"), cfg.bar.music, |c| c.bar.music ^= true);
+            l.section(tr("Pages on Touch"));
+            let left = Nook::ALL.iter().filter(|p| !n.hidden.contains(&p.key())).count();
+            for p in Nook::ALL {
+                let on = !n.hidden.contains(&p.key());
+                let last = on && left == 1;
+                // One has to stay.
+                let act = if last {
+                    Act::None
+                } else {
+                    Act::Set(Rc::new(move |c: &mut Config| if on { c.notch.hidden.push(p.key()) } else { c.notch.hidden.retain(|h| *h != p.key()) }))
+                };
+                l.switch(super::notch::name(p), if last { tr("The last page stays") } else { "" }, on, act);
+            }
             l.section(tr("Water"));
             l.pick(tr("Goal for a day"), "", picks!(n.water_goal, notch.water_goal; "1.5 L" => 1500, "2 L" => 2000, "2.5 L" => 2500, "3 L" => 3000));
             l.pick(tr("One glass"), "", picks!(n.glass, notch.glass; "150 ml" => 150, "200 ml" => 200, "250 ml" => 250, "330 ml" => 330, "500 ml" => 500));

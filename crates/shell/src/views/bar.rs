@@ -502,7 +502,6 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
         f.add(SLOT, |ui, r| {
             let name = st.app_name(&t.id);
             let on = t.windows.contains(&st.active);
-            let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
             let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), 11.0, Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
@@ -516,6 +515,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 Some(b) => Drawn::Icon(b, 1.0),
                 None => Drawn::Letter(name),
             };
+            let draw = if st.alert(t) { Drawn::Calling(Box::new(draw)) } else { draw };
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
             if !t.windows.is_empty() {
                 let w = if on {
@@ -525,13 +525,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     4.0
                 };
-                let col = if alert {
-                    c.warn
-                } else if on {
-                    c.accent
-                } else {
-                    c.faint
-                };
+                let col = if on { c.accent } else { c.faint };
                 ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
             }
         });
@@ -539,7 +533,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     if n < tasks.len() {
         f.add(SLOT, |ui, r| {
             let alert = tasks[n..].iter().any(|t| st.alert(t));
-            ui.p.icon(g::MORE, r, 16.0, if alert { c.warn } else { c.dim });
+            ui.p.icon(g::MORE, r, 16.0, if alert { smooth_core::color::rgb(CALLING) } else { c.dim });
             ui.spot(r.center(36.0, 32.0), tr("More apps"), 11.0, Act::Toggle(What::Widget(Island::Apps)));
         });
     }

@@ -104,6 +104,7 @@ Delete your settings, notes and lists too? = Также удалить наст�
 T taskbar has been removed. = T taskbar удалён
 This file cannot be read = Не удалось прочитать файл
 Claude Code was not found on this computer = Claude Code не найден на этом компьютере
+Mark as read = Отметить как прочитанное
 New window = Новое окно
 Open = Открыть
 Original icon = Исходный значок

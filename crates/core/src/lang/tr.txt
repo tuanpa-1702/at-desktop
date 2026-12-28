@@ -107,6 +107,7 @@ Delete your settings, notes and lists too? = Ayarlarınız, notlarınız ve list
 T taskbar has been removed. = T taskbar kaldırıldı.
 This file cannot be read = Bu dosya okunamıyor
 Claude Code was not found on this computer = Bu bilgisayarda Claude Code bulunamadı
+Mark as read = Okundu olarak işaretle
 New window = Yeni pencere
 Open = Aç
 Original icon = Varsayılan simge

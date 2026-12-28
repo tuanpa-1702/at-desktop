@@ -167,6 +167,8 @@ pub enum Act {
     StartPin(String, bool),
     Uninstall(String),
     HideApp(String),
+    /// The user knows that the app wants something.
+    Seen(String),
     ChooseIcon(String),
     ResetIcon(String),
     CloseApp(String),
@@ -363,7 +365,7 @@ pub struct State {
     pub owner: HashMap<isize, String>,
     pub names: HashMap<String, String>,
     pub active: isize,
-    pub attention: HashSet<isize>,
+    pub attention: smooth_core::calls::Calls,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
@@ -633,6 +635,10 @@ impl State {
         } else {
             waiting
         }
+    }
+    /// Its windows that flash, on any screen.
+    pub fn calling(&self, id: &str) -> Vec<isize> {
+        self.owner.iter().filter(|(h, o)| *o == id && self.attention.contains(h)).map(|(h, _)| *h).collect()
     }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {

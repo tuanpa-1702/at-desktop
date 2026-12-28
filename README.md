@@ -16,6 +16,7 @@
 - **Even icons:** every app sits in a rounded square of the same size, as on a Mac.
 - **Corner rounding** for each kind of element, from square to fully round.
 - **Wave:** apps rise as the pointer passes over them, as high as you like.
+- **Red frame** around an app that wants you. It goes when the app stops calling, or with a right click → *Mark as read*.
 - **Several screens:** another screen shows the apps that are open on it, from the left, with weather, network, sound, battery and clock.
 - **Start and search**, Alt+Tab, quick settings, a music player, calendar, to-dos, timers and what you copied.
 - **16 languages.**

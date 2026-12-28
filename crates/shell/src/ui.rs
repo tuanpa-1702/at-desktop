@@ -146,6 +146,8 @@ pub enum Drawn {
     Dot(Color),
     /// The mark of Start.
     Mark,
+    /// A picture with a red frame: the app wants the user.
+    Calling(Box<Drawn>),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -155,6 +157,7 @@ impl PartialEq for Drawn {
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
+            (Drawn::Calling(a), Drawn::Calling(b)) => a == b,
             _ => false,
         }
     }
@@ -423,11 +426,22 @@ fn tile(p: &Painter, b: &Bitmap, r: Rect) {
     p.image_part(b, art.at, r.center(art.at.w * k, art.at.h * k), r.h * share * round);
 }
 
+/// The same red in both themes: it lies on tiles that do not follow them.
+pub const CALLING: u32 = 0xe5232a;
+/// Around an app that wants the user, in the shape of its tile.
+pub fn calling(p: &Painter, r: Rect) {
+    p.stroke(r, r.h * 0.225, (r.h * 0.085).max(2.0), smooth_core::color::rgb(CALLING));
+}
+
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Tile(b) => tile(p, b, r),
         Drawn::Letter(n) => letter(p, c, n, r),
+        Drawn::Calling(d) => {
+            draw_sprite(p, c, d, r);
+            calling(p, r);
+        }
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         // Four drops around a point.
         Drawn::Mark => {

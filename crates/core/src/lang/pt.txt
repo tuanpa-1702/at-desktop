@@ -108,6 +108,7 @@ Delete your settings, notes and lists too? = Excluir também suas configuraçõe
 T taskbar has been removed. = O T taskbar foi removido.
 This file cannot be read = Não é possível ler este arquivo
 Claude Code was not found on this computer = O Claude Code não foi encontrado neste computador
+Mark as read = Marcar como lido
 New window = Nova janela
 Open = Abrir
 Original icon = Ícone original

@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 1.1.1
+
+### Changed
+
+- An app that wants you has a red frame, instead of a dot in another colour.
+- The frame goes when the app stops calling, for example because you have read the message on your phone, if the app tells Windows so.
+  With a right click you can remove it yourself: "Mark as read".
+
 ## 1.1.0
 
 ### New

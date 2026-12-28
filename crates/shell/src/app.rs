@@ -61,6 +61,8 @@ pub enum Tick {
     Haul,
     /// Icons of what is being started hop again.
     Hop,
+    /// Has a window that flashed stopped for good?
+    Calm,
     Switcher,
     Apps,
     Files,
@@ -611,6 +613,15 @@ impl App {
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
+            Tick::Calm => {
+                let (gone, again) = self.st.attention.settle(Instant::now());
+                if gone {
+                    self.dirty |= topic::APPS;
+                }
+                if let Some(t) = again {
+                    self.after(Tick::Calm, t.as_millis() as u64 + 50);
+                }
+            }
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
                 if self.soft {
@@ -822,17 +833,21 @@ impl App {
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
+        const DARK: u32 = 6;
         if code == FLASH && self.pass_to(h) {
             return;
         }
         if code == FLASH {
-            if h != self.st.active && self.st.attention.insert(h) {
+            if h != self.st.active && self.st.attention.lit(h, &wins::title(h), Instant::now()) {
                 self.dirty |= topic::APPS;
                 if let Some(id) = self.st.owner.get(&h).cloned() {
                     self.poke(&id, Poke::Hop(LEAP));
                 }
             }
             return;
+        }
+        if code == DARK && self.st.attention.dark(h, &wins::title(h), Instant::now()) {
+            self.after(Tick::Calm, smooth_core::calls::WAIT.as_millis() as u64);
         }
         if ACTIVATED.contains(&code) {
             self.activated();

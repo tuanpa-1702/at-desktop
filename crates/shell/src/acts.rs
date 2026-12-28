@@ -98,6 +98,12 @@ impl App {
                 }
             }
             Act::HideApp(id) => self.set(|c| c.bar.hidden_apps.push(id)),
+            Act::Seen(id) => {
+                for h in self.st.calling(&id) {
+                    self.st.attention.seen(h);
+                }
+                self.dirty |= topic::APPS;
+            }
             Act::ChooseIcon(id) => {
                 self.close(false);
                 jobs::choose_icon(&self.link, id);

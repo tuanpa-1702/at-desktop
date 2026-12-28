@@ -108,6 +108,7 @@ Delete your settings, notes and lists too? = Xóa cài đặt, ghi chú và danh
 T taskbar has been removed. = Đã gỡ T taskbar.
 This file cannot be read = Không đọc được tệp này
 Claude Code was not found on this computer = Không tìm thấy Claude Code trên máy này
+Mark as read = Đánh dấu đã đọc
 New window = Cửa sổ mới
 Open = Mở
 Original icon = Biểu tượng gốc

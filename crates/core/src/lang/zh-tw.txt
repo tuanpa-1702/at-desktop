@@ -107,6 +107,7 @@ Delete your settings, notes and lists too? = 要一併刪除你的設定、筆�
 T taskbar has been removed. = T taskbar 已移除。
 This file cannot be read = 無法讀取這個檔案
 Claude Code was not found on this computer = 在這台電腦上找不到 Claude Code
+Mark as read = 標示為已讀
 New window = 新視窗
 Open = 開啟
 Original icon = 原始圖示

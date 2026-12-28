@@ -16,6 +16,7 @@
 - **Biểu tượng đồng đều:** mỗi ứng dụng nằm trong một ô vuông bo góc cùng cỡ, kiểu macOS.
 - **Chỉnh độ bo góc** cho từng thành phần, từ vuông đến tròn hẳn.
 - **Hiệu ứng lướt sóng:** ứng dụng nhô lên khi chuột lướt qua, chỉnh được độ cao.
+- **Viền đỏ** quanh ứng dụng đang có thông báo. Viền tự mất khi ứng dụng ngừng báo, hoặc bấm chuột phải → *Đánh dấu đã đọc*.
 - **Nhiều màn hình:** màn hình phụ hiện ứng dụng đang mở trên đó, căn trái, cùng thời tiết, mạng, âm thanh, pin và giờ.
 - **Start và tìm kiếm**, Alt+Tab, cài đặt nhanh, trình phát nhạc, lịch, việc cần làm, hẹn giờ, danh sách đã sao chép.
 - **16 ngôn ngữ**, có tiếng Việt.

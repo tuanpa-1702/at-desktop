@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 1.0.1
+
+### Fixed
+
+- With many programs that start with Windows, T taskbar could come minutes after signing in. It no longer waits for them.
+
 ## 1.0.0
 
 The first release of T taskbar, a modified version of Smooth 0.6.0.

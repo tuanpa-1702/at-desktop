@@ -3,6 +3,17 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.5.0
+
+### New
+
+- **No notification twice:** *Settings → Notifications → Only AT Desktop shows them* keeps the banners of Windows away. It turns on "Do not disturb" of Windows while AT Desktop runs, and off again when it ends. Everything still arrives.
+- **Running text:** a notification comes in from the right and passes through the pill in one line, without making it taller. *Settings → Notifications → Running text* goes back to two lines.
+
+### Changed
+
+- The home panel opens with the notifications, which stand on the left now. To-dos are on the right.
+
 ## 2.4.0
 
 ### New

@@ -404,6 +404,11 @@ mod tests {
             assert_eq!(all(), [true; 3], "{pupil:?}");
         }
         let (r, s) = (Rect { x: 0.0, y: 0.0, w: 200.0, h: 80.0 }, Duration::from_secs(1));
+        let style = crate::TextStyle { size: 13.0, weight: 400, align: crate::Align::Left, color: Color::WHITE, wrap: false };
+        for words in ["Short", "Words that are a good deal longer than the place they have to pass through"] {
+            crate::parts::Ticker::new(&gfx, r, 1.5, &[(words.into(), style), ("  and more".into(), style)]).unwrap();
+        }
+        assert!(crate::parts::Ticker::time(600.0, 200.0) > crate::parts::Ticker::time(100.0, 200.0) * 5);
         for cols in [&[Color::WHITE][..], &[Color::WHITE, Color::BLACK, Color::WHITE]] {
             Written::line(&gfx, r, &WAVE, cols, s).unwrap();
             Written::line(&gfx, r, &WAVE, cols, Duration::ZERO).unwrap();

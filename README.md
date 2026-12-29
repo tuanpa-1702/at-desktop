@@ -45,6 +45,7 @@ There are pages for to-dos, files, assistants and pictures for the desktop as we
 - **Three shapes:** one bar from edge to edge, whose parts can be resized by dragging the lines between them; a dock with the apps in the middle, as on a Mac; or islands side by side.
 - **Even icons:** every app sits in a rounded square of the same size, as on a Mac.
 - **Wave:** apps rise as the pointer passes over them, as high as you like.
+- **Notifications** run through the pill in one line, and Windows can keep its own banners to itself.
 - **Red frame** around an app that wants you. It goes when the app stops calling, or with a right click → *Mark as read*.
 - **Several screens:** another screen shows the apps that are open on it, with weather, network, sound, battery and clock.
 - **Start and search**, Alt+Tab, quick settings, calendar, to-dos, timers and what you copied.
@@ -79,6 +80,7 @@ Needs Windows 11 on x64. It has run on build 26300.
 | Everything about Touch | *Settings → Touch* |
 | A notch or a Dynamic Island | *Settings → Touch → Shape* |
 | How much of the wallpaper shows through Touch | *Settings → Touch → Opacity* |
+| Notifications only from AT Desktop, not from Windows too | *Settings → Notifications* |
 | Music on the bar, or only on Touch | *Settings → Bar → Music on the bar* |
 | The eyes on Touch | *Settings → Touch → Eyes* |
 | What Touch says after unlocking | *Settings → Touch → Hello* |

@@ -63,7 +63,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 }
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
-        Pill::Toast => 62.0,
+        Pill::Toast if !st.cfg.alerts.ticker => 62.0,
         _ => PILL_H,
     }
 }
@@ -569,6 +569,26 @@ pub fn music_color(st: &State) -> Color {
     st.cover.as_ref().and_then(|c| c.2).filter(|_| st.cfg.look.album_colour).unwrap_or(st.pal.accent)
 }
 
+/// A notification in one line: what it is about, then what it says.
+fn running(n: &smooth_platform::notify::Note, text: Color, dim: Color) -> Vec<(String, smooth_compose::TextStyle)> {
+    let title = if n.title.is_empty() { &n.app } else { &n.title };
+    let body = n.body.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Whoever sends a book does not want it read here.
+    let body: String = body.chars().take(240).collect();
+    let mut v = vec![(title.clone(), Ui::style(13.5, 600, text, Align::Left))];
+    if !body.is_empty() {
+        v.push((format!("   {body}"), Ui::style(13.5, 400, dim, Align::Left)));
+    }
+    v
+}
+fn running_width(sh: &Shared, n: &smooth_platform::notify::Note) -> f32 {
+    running(n, Color::WHITE, Color::WHITE).iter().map(|(t, s)| sh.measure(t, s.size, s.weight, None).0.ceil() + 2.0).sum()
+}
+/// How long a notification has to stay to be read to its end.
+pub fn reading(sh: &Shared, n: &smooth_platform::notify::Note) -> std::time::Duration {
+    smooth_compose::parts::Ticker::time(running_width(sh, n), TITLE) + std::time::Duration::from_millis(1500)
+}
+
 /// Where the picture of a screenshot sits in the pill.
 pub fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
@@ -675,6 +695,32 @@ fn pill(f: &mut Flow, st: &State, ctx: Ctx) {
         }
         Pill::Toast => {
             let Some(Toast { note: n, .. }) = &st.toast else { return };
+            if st.cfg.alerts.ticker {
+                f.gap(13.0);
+                f.add(26.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+                    _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(26.0, 26.0)),
+                    Some(picked) => ui.p.fill(r.center(24.0, 24.0), 7.0, picked),
+                    None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(22.0, 22.0)),
+                    None => ui.p.icon(g::BELL, r, 16.0, c.dim),
+                });
+                f.gap(11.0);
+                let words = running(n, c.text, c.dim);
+                let long = running_width(f.sh, n);
+                f.add(long.clamp(90.0, ctx.title.clamp(90.0, 340.0)).ceil(), |ui, r| {
+                    if st.look.animations {
+                        ui.out.ticker = Some((r, words));
+                    } else {
+                        let all: String = words.iter().map(|w| w.0.as_str()).collect();
+                        ui.text(&all, r, 13.5, 600, c.text);
+                    }
+                });
+                f.gap(9.0);
+                f.add(28.0, |ui, r| {
+                    ui.icon_button(r.center(26.0, 26.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+                });
+                f.gap(9.0);
+                return;
+            }
             f.gap(16.0);
             f.add(32.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
                 _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(34.0, 34.0)),

@@ -423,6 +423,10 @@ pub struct Alerts {
     /// Screenshots wait in the pill for a moment, to be dragged somewhere.
     pub shots: bool,
     pub muted: Vec<String>,
+    /// The banners of Windows stay away: its own "Do not disturb" is on while this runs.
+    pub only_here: bool,
+    /// One line that runs through the pill, instead of two in a taller one.
+    pub ticker: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -546,7 +550,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, muted: vec![], only_here: false, ticker: true }
     }
 }
 impl Default for Games {

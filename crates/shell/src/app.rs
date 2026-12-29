@@ -180,6 +180,8 @@ pub struct App {
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
     pub unsaved: Unsaved,
+    /// "Do not disturb" of Windows is on because of us.
+    hushed: bool,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
@@ -260,6 +262,10 @@ pub struct App {
 pub fn file(name: &str) -> PathBuf {
     util::data_dir().join(name)
 }
+/// Says that "Do not disturb" of Windows was switched on by us.
+pub fn hush() -> std::path::PathBuf {
+    util::data_dir().join("quiet")
+}
 
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
     before.map(|b| (b.plugged, b.saver)) != after.map(|b| (b.plugged, b.saver))
@@ -312,6 +318,7 @@ impl App {
             dirty: topic::ALL,
             timers: vec![],
             unsaved: Unsaved::default(),
+            hushed: false,
             lister: wins::Lister::default(),
             walls: HashMap::new(),
             used_up: HashMap::new(),
@@ -366,6 +373,7 @@ impl App {
             a.after(Tick::Save, 1000);
         }
         a.look();
+        a.keep_quiet();
         a.windows();
         a.build()?;
         // take_over reserves space after asking Explorer to hide its bar. Reserving it
@@ -880,6 +888,11 @@ impl App {
                 }
             }
             Ev::Ending => {
+                if self.hushed {
+                    // Nobody may start us again.
+                    self.hushed = false;
+                    util::thread("quiet", || os::quiet::release(&hush(), || false));
+                }
                 self.screen_time();
                 self.save();
             }
@@ -1846,6 +1859,10 @@ impl App {
         if p.what == What::Switcher {
             self.clear_switch();
         }
+        if p.what == What::Home {
+            // The next time it begins with what is new.
+            self.st.tab = Tab::Notes;
+        }
         self.commit_field();
         self.set_field(None);
         self.forget_password();
@@ -1912,9 +1929,14 @@ impl App {
             return;
         }
         match e {
-            notify::Event::Denied => self.st.notes_denied = true,
+            notify::Event::Denied => {
+                self.st.notes_denied = true;
+                self.keep_quiet();
+            }
             notify::Event::All(v, new) => {
-                self.st.notes_denied = false;
+                if std::mem::take(&mut self.st.notes_denied) {
+                    self.keep_quiet();
+                }
                 self.st.notes = v;
                 // Pictures of people go when their messages do.
                 let notes = &self.st.notes;
@@ -1926,6 +1948,26 @@ impl App {
             }
         }
         self.dirty |= topic::NOTES;
+    }
+    /// A line that runs stays until it has passed once.
+    fn toast_until(&self, n: &notify::Note) -> Instant {
+        let a = &self.st.cfg.alerts;
+        let secs = Duration::from_secs(a.seconds as u64);
+        Instant::now() + if a.ticker && self.st.look.animations { secs.max(crate::views::bar::reading(&self.gfx.shared, n)) } else { secs }
+    }
+    /// Windows shows no banners of its own while the pill shows them. Automatic checks and trials leave it alone.
+    pub fn keep_quiet(&mut self) {
+        let a = &self.st.cfg.alerts;
+        let on = a.only_here && a.in_pill && self.to.notes.is_some() && !self.st.notes_denied && !self.run.trial && !self.run.hands_off;
+        if std::mem::replace(&mut self.hushed, on) != on {
+            util::thread("quiet", move || {
+                if on {
+                    os::quiet::hold(&hush());
+                } else {
+                    os::quiet::release(&hush(), || false);
+                }
+            });
+        }
     }
     pub fn quiet(&self) -> bool {
         self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
@@ -1944,7 +1986,6 @@ impl App {
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {
             return;
         }
-        let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
         if self.st.cfg.alerts.codes {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
@@ -1955,14 +1996,14 @@ impl App {
             }
         }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
+            self.st.toast = Some(Toast { until: self.toast_until(&n), note: n, to: To::Sender });
             self.dirty |= topic::NOTES;
         }
     }
     /// A message of our own.
     pub fn say(&mut self, title: &str, body: &str) {
         let n = notify::Note { id: 0, app: smooth_core::APP.into(), aumid: String::new(), title: title.into(), body: body.into(), at: util::now(), face: None, link: None };
-        self.st.toast = Some(Toast { note: n, until: Instant::now() + Duration::from_secs(self.st.cfg.alerts.seconds as u64), to: To::Sender });
+        self.st.toast = Some(Toast { until: self.toast_until(&n), note: n, to: To::Sender });
         crate::uia::announce(self, &format!("{title} {body}"));
         self.dirty |= topic::NOTES;
     }
@@ -2249,6 +2290,7 @@ impl App {
             self.st.notes.clear();
             self.st.notes_denied = false;
         }
+        self.keep_quiet();
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }
@@ -2321,6 +2363,7 @@ impl App {
         self.screens.clear();
         if !self.run.trial {
             taskbar::give_back(Duration::from_secs(2));
+            os::quiet::release(&hush(), || false);
         }
     }
 

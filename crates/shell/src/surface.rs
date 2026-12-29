@@ -5,7 +5,7 @@ use crate::ui::{draw_sprite, Ctx, Drawn, Flow, Hello, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::ink::{Eyes, Face, Show, Written};
-use smooth_compose::parts::{glide, soft_edges, Caret, Drift, Frame, Lens, Marquee, Wave};
+use smooth_compose::parts::{glide, soft_edges, Caret, Drift, Frame, Lens, Marquee, Ticker, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::{Color, Palette};
@@ -259,6 +259,7 @@ pub struct Page {
     caret: Option<Caret>,
     wave: Option<(Rect, Color, Wave)>,
     marquee: Option<(Rect, String, Marquee)>,
+    ticker: Option<(Rect, String, Ticker)>,
     flow: Option<(Flow, Drift)>,
     hello: Option<(Hello, Written)>,
     eyes: Option<(((f32, f32), Face, Show), Eyes)>,
@@ -291,6 +292,7 @@ impl Page {
             caret: None,
             wave: None,
             marquee: None,
+            ticker: None,
             flow: None,
             hello: None,
             eyes: None,
@@ -499,6 +501,25 @@ impl Page {
             None => {
                 if let Some(m) = self.marquee.take() {
                     self.drop_part(&m.2.visual);
+                }
+            }
+        }
+        match self.out.ticker.clone() {
+            Some((r, words)) => {
+                let r = px(r, k);
+                let all: String = words.iter().map(|w| w.0.as_str()).collect();
+                if self.ticker.as_ref().is_none_or(|t| t.0 != r || t.1 != all) {
+                    if let Some(t) = self.ticker.take() {
+                        self.drop_part(&t.2.visual);
+                    }
+                    let t = Ticker::new(cx.gfx, r, k, &words)?;
+                    kids.InsertAtTop(&t.visual)?;
+                    self.ticker = Some((r, all, t));
+                }
+            }
+            None => {
+                if let Some(t) = self.ticker.take() {
+                    self.drop_part(&t.2.visual);
                 }
             }
         }

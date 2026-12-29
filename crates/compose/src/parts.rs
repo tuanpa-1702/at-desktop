@@ -217,6 +217,72 @@ impl Marquee {
     }
 }
 
+/// Words that come in from the right and pass by once, or stop where they fit.
+pub struct Ticker {
+    pub visual: SpriteVisual,
+    _text: Layer,
+    _mask: Layer,
+}
+/// Seconds it takes them to come in and to rest, and units of the interface a second after that.
+const COME: f32 = 0.9;
+const REST: f32 = 1.4;
+const PACE: f32 = 60.0;
+/// Between the end of the words and their beginning.
+const APART: f32 = 48.0;
+
+impl Ticker {
+    /// Until they have been read once.
+    pub fn time(long: f32, wide: f32) -> Duration {
+        Duration::from_secs_f32(COME + if long > wide { REST + (long + APART) / PACE } else { 0.0 })
+    }
+    pub fn new(gfx: &Rc<Gfx>, r: Rect, scale: f32, words: &[(String, TextStyle)]) -> Result<Ticker> {
+        const SOFT: f32 = 10.0;
+        let c = &gfx.compositor;
+        let r = rect(r.x - SOFT * scale, r.y, r.w + SOFT * 2.0 * scale, r.h);
+        let (w, h) = (r.w / scale, r.h / scale);
+        let each: Vec<f32> = words.iter().map(|(t, s)| gfx.shared.measure(t, s.size, s.weight, None).0.ceil() + 2.0).collect();
+        let long: f32 = each.iter().sum();
+        let passes = long > w - SOFT * 2.0;
+        let one = long + APART;
+        let line = gfx.layer()?;
+        line.paint(if passes { one + w } else { w }, h, scale, |p| {
+            for from in if passes { vec![SOFT, SOFT + one] } else { vec![SOFT] } {
+                let mut x = from;
+                for ((t, s), w) in words.iter().zip(&each) {
+                    p.text(t, rect(x, 0.0, *w, h), *s);
+                    x += w;
+                }
+            }
+        })?;
+        let mask = gfx.layer()?;
+        mask.paint(w, h, scale, |p| {
+            let white = Color::WHITE;
+            p.fill_gradient(p.area(), 0.0, &[(0.0, white.alpha(0.0)), (SOFT / w, white), (1.0 - SOFT / w, white), (1.0, white.alpha(0.0))], true)
+        })?;
+        let b = c.CreateMaskBrush()?;
+        b.SetSource(line.brush())?;
+        b.SetMask(mask.brush())?;
+        let visual = c.CreateSpriteVisual()?;
+        visual.SetSize(v2(r.w, r.h))?;
+        visual.SetOffset(v3(r.x, r.y))?;
+        visual.SetBrush(&b)?;
+        let a = c.CreateScalarKeyFrameAnimation()?;
+        let soft = c.CreateCubicBezierEasingFunction(v2(0.15, 0.75), v2(0.25, 1.0))?;
+        let all = Self::time(long, w - SOFT * 2.0).as_secs_f32();
+        a.InsertKeyFrame(0.0, r.w)?;
+        if passes {
+            a.InsertKeyFrameWithEasingFunction(COME / all, 0.0, &soft)?;
+            a.InsertKeyFrame((COME + REST) / all, 0.0)?;
+            a.InsertKeyFrameWithEasingFunction(1.0, -(one * scale).round(), &c.CreateLinearEasingFunction()?)?;
+        } else {
+            a.InsertKeyFrameWithEasingFunction(1.0, 0.0, &soft)?;
+        }
+        a.SetDuration(span(Duration::from_secs_f32(all)))?;
+        line.brush().StartAnimation(h!("Offset.X"), &a)?;
+        Ok(Ticker { visual, _text: line, _mask: mask })
+    }
+}
+
 /// A picture that repeats itself every `long` units and drifts along behind a window onto it, such as
 /// waves. The compositor moves it.
 pub struct Drift {

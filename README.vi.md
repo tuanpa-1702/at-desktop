@@ -45,6 +45,7 @@ Ngoài ra còn các trang việc cần làm, kệ tệp, trợ lý AI và hình 
 - **Ba kiểu:** dải liền hết chiều ngang, kéo vạch ngăn để đổi chiều rộng từng phần; Dock với ứng dụng ở giữa như macOS; hoặc các đảo rời nằm cạnh nhau.
 - **Biểu tượng đồng đều:** mỗi ứng dụng nằm trong một ô vuông bo góc cùng cỡ, kiểu macOS.
 - **Hiệu ứng lướt sóng:** ứng dụng nhô lên khi chuột lướt qua, chỉnh được độ cao.
+- **Thông báo** chạy gọn trong một dòng ở khối trên taskbar, và Windows không bật thông báo riêng nữa nếu bạn muốn.
 - **Viền đỏ** quanh ứng dụng đang có thông báo. Viền tự mất khi ứng dụng ngừng báo, hoặc bấm chuột phải → *Đánh dấu đã đọc*.
 - **Nhiều màn hình:** màn hình phụ hiện ứng dụng đang mở trên đó, cùng thời tiết, mạng, âm thanh, pin và giờ.
 - **Start và tìm kiếm**, Alt+Tab, cài đặt nhanh, lịch, việc cần làm, hẹn giờ, danh sách đã sao chép.
@@ -79,6 +80,7 @@ Cần Windows 11 bản x64. Đã chạy trên bản dựng 26300.
 | Mọi cài đặt của Touch | *Settings → Touch* |
 | Kiểu tai thỏ hoặc Dynamic Island | *Settings → Touch → Shape* |
 | Độ mờ của Touch | *Settings → Touch → Opacity* |
+| Chỉ AT Desktop hiện thông báo, Windows thì không | *Settings → Notifications* |
 | Hiện nhạc trên taskbar hay chỉ trên Touch | *Settings → Bar → Music on the bar* |
 | Đôi mắt trên Touch | *Settings → Touch → Eyes* |
 | Lời chào khi mở khóa | *Settings → Touch → Hello* |

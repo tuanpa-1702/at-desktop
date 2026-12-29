@@ -291,6 +291,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 }
                 let soon = Instant::now() + Duration::from_secs(60);
                 match mode {
+                    "two" => {
+                        st.cfg.alerts.ticker = false;
+                        st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender })
+                    }
                     "toast" => st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: soon, to: To::Sender }),
                     "agent" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Question)]),
                     "agents" => st.agents = Some(vec![agent("Dark theme for the settings", Phase::Working), agent("Release notes", Phase::Working)]),
@@ -512,6 +516,13 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 p.eyes(at, f, 0.6, 0.0, 1.0);
             } else {
                 p.eyes(at, f, 1.0, 0.0, 0.0);
+            }
+        }
+        if let Some((r, words)) = &out.ticker {
+            let mut r = *r;
+            for (t, s) in words {
+                let w = p.measure(t, s.size, s.weight).ceil() + 2.0;
+                p.text(t, r.cut_left(w.min(r.w)), *s);
             }
         }
         if let Some((r, t, s)) = &out.marquee {

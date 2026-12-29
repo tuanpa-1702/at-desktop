@@ -570,7 +570,7 @@ impl Overlay {
     /// The parts of a full bar have no glass of their own. A notification is taller than the bar, and the
     /// pill may be out alone, so those keep theirs.
     fn undress(&self, st: &State) -> Result<()> {
-        let tall = self.alone || matches!(st.pill(), Pill::Toast);
+        let tall = self.alone || matches!(st.pill(), Pill::Toast) && !st.cfg.alerts.ticker;
         self.bar.iter().try_for_each(|(i, s)| s.glass.bare(st.cfg.bar.full_width && !(*i == Island::Pill && tall)))
     }
     /// One piece of glass from edge to edge, and a line wherever two parts meet.

@@ -920,6 +920,9 @@ impl Surface {
         if matches!(what, What::Menu(_)) {
             glass.over()?;
         }
+        if matches!(what, What::Notch(_)) {
+            glass.tuck()?;
+        }
         glass.style(style, &cx.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
         let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, glass, old: vec![], rect: r };

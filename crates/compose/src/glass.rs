@@ -107,6 +107,8 @@ pub struct Glass {
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    /// What the backdrop is cut to, if it keeps inside the colour.
+    tuck: RefCell<Option<CompositionRoundedRectangleGeometry>>,
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -183,6 +185,7 @@ impl Glass {
             lifted: Cell::new(0.0),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
+            tuck: RefCell::new(None),
         })
     }
 
@@ -194,6 +197,17 @@ impl Glass {
         v.StartAnimation(h!("Size"), &self.expr(h!("Vector2(g.w, g.h)"))?)?;
         self.backdrop.Parent()?.Children()?.InsertAbove(&v, &self.backdrop)?;
         self.frost.replace(Some(v));
+        Ok(())
+    }
+    /// For dark glass without a rim. Each layer is softened at the round edge by itself, so a bright picture
+    /// shines through there as a thin line. This keeps it a pixel inside. Call it before `style`.
+    pub fn tuck(&self) -> Result<()> {
+        let c = &self.gfx.compositor;
+        let geo = c.CreateRoundedRectangleGeometry()?;
+        geo.StartAnimation(h!("Size"), &self.expr(h!("Vector2(Max(g.w - 2, 0), Max(g.h - 2, 0))"))?)?;
+        geo.StartAnimation(h!("CornerRadius"), &self.expr(h!("Vector2(Max(Min(g.r, g.h / 2) - 1, 0), Max(Min(g.r, g.h / 2) - 1, 0))"))?)?;
+        self.backdrop.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
+        self.tuck.replace(Some(geo));
         Ok(())
     }
     /// A formula in which `g` is the shape.
@@ -241,6 +255,15 @@ impl Glass {
         } else {
             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
+        }
+        if let Some(geo) = &*self.tuck.borrow() {
+            // Counted from the corner of the backdrop.
+            if let Backdrop::Wallpaper(_) = s.backdrop {
+                geo.StartAnimation(h!("Offset"), &expr(h!("Vector2(g.px - g.w * g.ax + 1, g.py - g.h * g.ay + 1)"))?)?;
+            } else {
+                geo.StopAnimation(h!("Offset"))?;
+                geo.SetOffset(Vector2 { X: 1.0, Y: 1.0 })?;
+            }
         }
         let tint = c.CreateLinearGradientBrush()?;
         tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;

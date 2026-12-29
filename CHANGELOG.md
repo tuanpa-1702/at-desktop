@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.7.1
+
+### Fixed
+
+- Touch had a thin light line around its round corners when something dark was behind it and the wallpaper is bright.
+
 ## 2.7.0
 
 ### New

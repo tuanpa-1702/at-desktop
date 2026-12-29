@@ -504,6 +504,14 @@ mod tests {
             // At once is an animation of its own, and takes the place of the one before.
             assert_eq!((all(), head()), ([true; 3], (true, true)), "{pupil:?}");
         }
+        let gfx = Rc::new(gfx);
+        let glass = crate::Glass::new(&gfx, (400.0, 300.0)).unwrap();
+        glass.tuck().unwrap();
+        let picture = gfx.compositor.CreateColorBrush().unwrap().cast().unwrap();
+        // Every kind of it, also after another one.
+        for b in [crate::Backdrop::Solid, crate::Backdrop::Wallpaper(picture), crate::Backdrop::Live, crate::Backdrop::Solid] {
+            glass.style(&crate::GlassStyle::new(&gfx, b, 1.5, 1.0).unwrap(), &smooth_shapes::color::Palette::new(true, Color::WHITE, 0.5)).unwrap();
+        }
         let (r, s) = (Rect { x: 0.0, y: 0.0, w: 200.0, h: 80.0 }, Duration::from_secs(1));
         let style = crate::TextStyle { size: 13.0, weight: 400, align: crate::Align::Left, color: Color::WHITE, wrap: false };
         for words in ["Short", "Words that are a good deal longer than the place they have to pass through"] {

@@ -1844,6 +1844,7 @@ impl App {
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::Hello, &c.notch.hello_text)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
+                self.show_water();
                 self.st.autostart = crate::install::autostart();
                 self.st.claude_ready = crate::install::claude_ready();
             }
@@ -2291,6 +2292,9 @@ impl App {
             self.st.notes_denied = false;
         }
         self.keep_quiet();
+        if (was.notch.glass, was.notch.water_goal) != (now.notch.glass, now.notch.water_goal) {
+            self.show_water();
+        }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);
         }

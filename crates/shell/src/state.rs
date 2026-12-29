@@ -157,6 +157,9 @@ pub enum Field {
     Hello,
     /// A page of notes. The only one with more than one line.
     Pad,
+    /// Water: what a glass holds and the goal for a day.
+    Glass,
+    Goal,
 }
 impl Field {
     /// Those that Touch has. It takes the keyboard for them.

@@ -219,6 +219,9 @@ impl Notch {
     /// Below that white words could not be read over a white picture.
     pub const GLASSIEST: f32 = 0.5;
     pub const HELLO: &'static str = "hello";
+    /// What a day and a glass can have, in millilitres.
+    pub const GOALS: std::ops::RangeInclusive<u32> = 300..=10_000;
+    pub const GLASSES: std::ops::RangeInclusive<u32> = 10..=3000;
     pub const HELLO_MIN: f32 = 0.5;
     pub const HELLO_MAX: f32 = 1.6;
 }
@@ -262,6 +265,8 @@ pub struct Look {
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub album_colour: bool,
+    /// Glass throws a shadow on what is below it.
+    pub shadow: bool,
 }
 
 /// Corner radii of the glass, in units of the interface. 0 is square.
@@ -492,6 +497,7 @@ impl Default for Look {
             speed: MotionSpeed::Normal,
             marquee: true,
             album_colour: true,
+            shadow: false,
         }
     }
 }
@@ -655,8 +661,8 @@ impl Config {
         if self.notch.hello_text.is_empty() {
             self.notch.hello_text = Notch::HELLO.into();
         }
-        self.notch.water_goal = self.notch.water_goal.clamp(500, 6000);
-        self.notch.glass = self.notch.glass.clamp(50, 1000);
+        self.notch.water_goal = self.notch.water_goal.clamp(*Notch::GOALS.start(), *Notch::GOALS.end());
+        self.notch.glass = self.notch.glass.clamp(*Notch::GLASSES.start(), *Notch::GLASSES.end());
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
     pub fn load(path: &Path) -> Config {
@@ -781,7 +787,7 @@ mod tests {
     fn the_notch_keeps_within_limits() {
         assert_eq!(Config::parse("").notch, Notch::default());
         let c = Config::parse("[notch]\non = false\nat = 7.0\nglass = 0\nwater_goal = 99999\nglassy = 0.0\nshape = \"island\"\n");
-        assert_eq!(c.notch, Notch { on: false, at: 1.0, glassy: Notch::GLASSIEST, shape: TouchShape::Island, glass: 50, water_goal: 6000, ..Notch::default() });
+        assert_eq!(c.notch, Notch { on: false, at: 1.0, glassy: Notch::GLASSIEST, shape: TouchShape::Island, glass: 10, water_goal: 10_000, ..Notch::default() });
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
         let c = Config::parse("[notch]\nhello_text = \"  \"\neye_look = \"dots\"\nhello_size = 9.0\neye_pace = \"frantic\"\nhello_ink = \"rainbow\"\n").notch;
         assert_eq!((c.hello_text.as_str(), c.eye_look, c.eye_pace, c.hello_ink, c.hello_size), ("hello", EyeShape::Dots, EyePace::Normal, HelloInk::Rainbow, Notch::HELLO_MAX));

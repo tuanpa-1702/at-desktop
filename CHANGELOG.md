@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.6.0
+
+### New
+
+- **Water in amounts of your own:** *Settings → Touch → Water* takes any amount for a glass and for the goal of a day, such as "330" or "1.5 L".
+
+### Changed
+
+- Panels, menus and the bar throw no shadow any more. *Settings → Appearance → Shadows* brings it back.
+
 ## 2.5.0
 
 ### New

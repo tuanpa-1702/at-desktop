@@ -82,6 +82,8 @@ Needs Windows 11 on x64. It has run on build 26300.
 | How much of the wallpaper shows through Touch | *Settings → Touch → Opacity* |
 | Notifications only from AT Desktop, not from Windows too | *Settings → Notifications* |
 | Music on the bar, or only on Touch | *Settings → Bar → Music on the bar* |
+| Your own glass and goal for water | *Settings → Touch → Water* |
+| Shadows below panels and the bar | *Settings → Appearance → Shadows* |
 | The eyes on Touch | *Settings → Touch → Eyes* |
 | What Touch says after unlocking | *Settings → Touch → Hello* |
 | Which pages Touch has | *Settings → Touch → Pages on Touch* |

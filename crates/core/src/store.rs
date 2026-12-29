@@ -144,6 +144,22 @@ pub struct Water {
 }
 
 impl Water {
+    /// An amount somebody typed, in millilitres: `330`, `330 ml`, `1.5` or `0,5 l`.
+    pub fn amount(s: &str) -> Option<u32> {
+        let s: String = s.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect::<String>().replace(',', ".");
+        let (n, litres) = match (s.strip_suffix("ml"), s.strip_suffix('l')) {
+            (Some(n), _) => (n, false),
+            (_, Some(n)) => (n, true),
+            // Nobody means a part of a millilitre.
+            _ => (s.as_str(), s.contains('.')),
+        };
+        if n.is_empty() || !n.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            return None;
+        }
+        let v: f64 = n.parse().ok()?;
+        let ml = (if litres { v * 1000.0 } else { v }).round();
+        (1.0..=100_000.0).contains(&ml).then_some(ml as u32)
+    }
     pub fn drink(&mut self, day: Date, ml: u32) {
         self.days.entry(day.key()).or_default().push(ml);
         let oldest = day.add(-30).key();
@@ -230,6 +246,15 @@ mod tests {
         w.undo(d);
         w.undo(d);
         assert_eq!(w.total(d), 0);
+    }
+    #[test]
+    fn amounts_as_people_write_them() {
+        for (s, ml) in [("330", 330), (" 250 ml", 250), ("1.5", 1500), ("0,5 L", 500), ("2l", 2000), ("1.5L", 1500)] {
+            assert_eq!(Water::amount(s), Some(ml), "{s}");
+        }
+        for s in ["", "ml", "l", "a lot", "-200", "0", "1.2.3", "9999999", "1e9", "inf"] {
+            assert_eq!(Water::amount(s), None, "{s}");
+        }
     }
     #[test]
     fn screen_time() {

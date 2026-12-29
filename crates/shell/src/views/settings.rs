@@ -232,6 +232,7 @@ fn rows(l: &mut List, p: Page) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
+            l.toggle(tr("Shadows"), tr("Below panels, menus and the bar"), cfg.look.shadow, |c| c.look.shadow ^= true);
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Corner rounding"));
@@ -386,7 +387,9 @@ fn rows(l: &mut List, p: Page) {
             }
             l.section(tr("Water"));
             l.pick(tr("Goal for a day"), "", picks!(n.water_goal, notch.water_goal; "1.5 L" => 1500, "2 L" => 2000, "2.5 L" => 2500, "3 L" => 3000));
+            l.field(tr("Goal of your own"), tr("In ml, or like 1.5 L"), Field::Goal, "2000 ml");
             l.pick(tr("One glass"), "", picks!(n.glass, notch.glass; "150 ml" => 150, "200 ml" => 200, "250 ml" => 250, "330 ml" => 330, "500 ml" => 500));
+            l.field(tr("Glass of your own"), tr("In ml, or like 1.5 L"), Field::Glass, "200 ml");
             l.toggle(tr("Remind me every hour"), tr("Between 8 and 21 o’clock, until the goal is reached"), n.remind, |c| c.notch.remind ^= true);
             l.section(tr("Focus"));
             l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));

@@ -9,7 +9,8 @@ use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
 use smooth_core::stash::StashKind;
-use smooth_core::store::{OwnEvent, Todo};
+use smooth_core::config::Notch;
+use smooth_core::store::{OwnEvent, Todo, Water};
 use smooth_core::{quickadd, Rect};
 use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
@@ -624,8 +625,15 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github | Field::Hello => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::Hello | Field::Glass | Field::Goal => self.set_field(None),
         }
+    }
+    /// The fields in the settings say what counts, also after something that made no sense.
+    pub fn show_water(&mut self) {
+        for (f, ml) in [(Field::Glass, self.st.cfg.notch.glass), (Field::Goal, self.st.cfg.notch.water_goal)] {
+            self.st.drafts.insert(f, TextBox::new(&format!("{ml} ml")));
+        }
+        self.dirty |= topic::EDIT;
     }
     /// Fields that hold a setting take effect when they are left.
     pub fn commit_field(&mut self) {
@@ -635,6 +643,13 @@ impl App {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
             Field::Hello => self.set(|c| c.notch.hello_text = t),
+            Field::Glass | Field::Goal => {
+                if let Some(ml) = Water::amount(&t) {
+                    let (glass, goal) = (ml.clamp(*Notch::GLASSES.start(), *Notch::GLASSES.end()), ml.clamp(*Notch::GOALS.start(), *Notch::GOALS.end()));
+                    self.set(|c| if f == Field::Glass { c.notch.glass = glass } else { c.notch.water_goal = goal });
+                }
+                self.show_water();
+            }
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();

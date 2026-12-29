@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.6.1
+
+### Changed
+
+- The eyes on Touch take turns with the clock in the same place: Touch keeps its size, and the eyes fit into it.
+- They come more often: 10 seconds of the clock, then the eyes. *Settings → Touch → Eyes → How often they come* has 5 and 30 seconds as well.
+
 ## 2.6.0
 
 ### New

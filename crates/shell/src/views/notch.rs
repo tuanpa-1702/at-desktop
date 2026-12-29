@@ -92,12 +92,8 @@ fn room(st: &State, page: Option<Nook>) -> (f32, f32) {
             ((if line_of(&st.cfg.notch.hello_text).is_some() { 296.0 } else { 340.0 } * k).round(), (HELLO_H * k).round())
         }
         None if music(st) || st.timer.is_some() => (196.0, REST_H),
-        None if watches(st) => {
-            let f = face(st);
-            ((f.width() + 52.0).max(128.0).round(), (f.height() + 13.0).max(REST_H).round())
-        }
-        None if st.cfg.notch.date => (186.0, REST_H),
-        None => (128.0, REST_H),
+        // The eyes come and go in the place of the clock, so nothing changes its size for them.
+        None => (clock_width(st), REST_H),
         Some(_) => (W, H),
     }
 }
@@ -164,26 +160,34 @@ pub fn writing(p: HelloPace) -> std::time::Duration {
         HelloPace::Fast => 1300,
     })
 }
+/// How wide it is with nothing but the time on it.
+fn clock_width(st: &State) -> f32 {
+    if st.cfg.notch.date { 186.0 } else { 128.0 }
+}
 pub fn face(st: &State) -> Face {
     let n = &st.cfg.notch;
-    let k = match n.eye_size {
-        EyeSize::Normal => 1.0,
-        EyeSize::Large => 1.6,
-        EyeSize::Huge => 2.3,
-    };
     let (eye, gap, pupil) = match n.eye_look {
         EyeShape::Angry => ((32.0, 32.0), 26.0, Some((20.6, 20.6))),
         EyeShape::Round => ((21.0, 21.0), 7.0, Some((11.0, 11.0))),
         EyeShape::Tall => ((16.0, 22.0), 7.0, Some((9.0, 12.0))),
         EyeShape::Dots => ((9.0, 20.0), 14.0, None),
     };
-    let by = |(w, h): (f32, f32)| (w * k, h * k);
     let col = match n.eye_ink {
         EyeInk::White => rgb(0xf0f0f0),
         EyeInk::Red => RAGE,
         EyeInk::Accent => palette(st).accent,
     };
-    Face { eye: by(eye), gap: gap * k, pupil: pupil.map(by), angry: n.eye_look == EyeShape::Angry, col, dark: BASE }
+    let f = Face { eye, gap, pupil, angry: n.eye_look == EyeShape::Angry, col, dark: BASE };
+    // The largest are as high and wide as there is room beside the edges.
+    let room = ((REST_H - 6.0) / f.height()).min((clock_width(st) - 18.0) / f.width());
+    let k = room
+        * match n.eye_size {
+            EyeSize::Normal => 0.75,
+            EyeSize::Large => 0.9,
+            EyeSize::Huge => 1.0,
+        };
+    let by = |(w, h): (f32, f32)| (w * k, h * k);
+    Face { eye: by(eye), gap: gap * k, pupil: pupil.map(by), ..f }
 }
 
 /// The eyes are there instead of the clock. Whatever happens on Touch comes first.
@@ -602,15 +606,17 @@ mod tests {
     #[test]
     fn it_grows_with_what_it_has_to_tell() {
         let mut st = state();
-        assert_eq!(size(&st, None).0, 128.0);
+        let clock = size(&st, None);
+        assert_eq!(clock.0, 128.0);
         // The eyes come instead of the clock, and never over anything else.
         st.eyes = Some(smooth_compose::ink::Show { n: 1, mirror: false, long: 1, rage: true });
         let eyes = size(&st, None);
-        assert!(watches(&st) && eyes.0 > 150.0 && eyes.1 >= TOP + REST_H);
+        assert!(watches(&st) && eyes == clock);
         for look in [EyeShape::Round, EyeShape::Tall, EyeShape::Dots, EyeShape::Angry] {
             for k in [EyeSize::Normal, EyeSize::Large, EyeSize::Huge] {
                 (st.cfg.notch.eye_look, st.cfg.notch.eye_size) = (look, k);
-                assert!(face(&st).height() + 8.0 <= size(&st, None).1 - TOP && face(&st).width() + 20.0 <= size(&st, None).0);
+                assert_eq!(size(&st, None), clock);
+                assert!(face(&st).height() + 5.9 <= REST_H && face(&st).width() + 17.9 <= clock.0, "{look:?} {k:?}");
             }
         }
         st.nook_open = true;

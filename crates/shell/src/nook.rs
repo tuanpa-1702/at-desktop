@@ -191,9 +191,9 @@ impl App {
         self.later(
             Tick::Eyes,
             match self.st.cfg.notch.eye_pace {
-                EyePace::Calm => 60_000,
-                EyePace::Normal => 20_000,
-                EyePace::Lively => 8_000,
+                EyePace::Calm => 30_000,
+                EyePace::Normal => 10_000,
+                EyePace::Lively => 5_000,
             },
         );
     }

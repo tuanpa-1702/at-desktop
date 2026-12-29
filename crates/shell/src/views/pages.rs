@@ -949,6 +949,9 @@ pub fn control(ui: &mut Ui, y: f32) {
     // Nothing is switched off by a single click.
     if st.nook_power {
         tiles[5] = (g::CLOSE, tr("Cancel"), Some(false), Act::NookPower(false), None);
+        if st.hibernates {
+            tiles[4] = (g::FROZEN, tr("Hibernate"), Some(false), Act::Session(Session::Hibernate), None);
+        }
     }
     tiles.extend(if st.nook_power {
         [(g::MOON, tr("Sleep"), Some(false), Act::Session(Session::Sleep), None), (g::RESTART, tr("Restart"), Some(false), Act::Session(Session::Restart), None), (g::POWER, tr("Shut down"), Some(false), Act::Session(Session::ShutDown), None)]

@@ -381,7 +381,7 @@ impl App {
         let Some((slot, place)) = hit else { return };
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
-            if self.is_island(n, slot) && button == Button::Right {
+            if (self.is_island(n, slot) || slot == Slot::Band) && button == Button::Right {
                 self.open_menu(What::Menu(Menu::Bar), self.screens[n].m.id, x, y);
             } else {
                 self.set_field(self.home_field());
@@ -586,6 +586,7 @@ impl App {
             }
             Slide::Glassy => self.set(|c| c.notch.glassy = ((Notch::GLASSIEST + (1.0 - Notch::GLASSIEST) * v) * 100.0).round() / 100.0),
             Slide::Hello => self.set(|c| c.notch.hello_size = ((Notch::HELLO_MIN + (Notch::HELLO_MAX - Notch::HELLO_MIN) * v) * 20.0).round() / 20.0),
+            Slide::BandTint => self.set(|c| c.bar.band_tint = 0.3 + 0.65 * v),
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::Corner(k) => self.set(|c| c.corners.set(*k, k.most() * v)),
             Slide::Wave => self.set(|c| c.bar.wave = (Bar::WAVE_MIN + (Bar::WAVE_MAX - Bar::WAVE_MIN) * v).round()),
@@ -671,7 +672,7 @@ impl App {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
         let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
-        let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
+        let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status) | What::Band));
         if bar {
             // Fine wheels send many small steps.
             self.turned += delta;
@@ -684,7 +685,7 @@ impl App {
         }
         let scrolled = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
-            s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
+            s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH, delta % 120 != 0)
         });
         if slot == Slot::Nook && self.st.nook_open && !matches!(scrolled, Some(Ok(true))) {
             // One page for each turn of the wheel, and one for each swipe of two fingers.

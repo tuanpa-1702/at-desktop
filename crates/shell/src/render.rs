@@ -45,6 +45,10 @@ pub fn run(args: &[String]) -> Result<()> {
                 st.cfg.corners.set(*k, r);
             }
         }
+        if let Some(s) = val("bar") {
+            use smooth_core::config::Size;
+            st.cfg.bar.size = Size::ALL.iter().copied().find(|x| format!("{x:?}").to_lowercase() == s).unwrap_or_default();
+        }
         if let Some(b) = st.battery.as_mut().filter(|_| has("plugged")) {
             b.plugged = true;
         }
@@ -67,6 +71,48 @@ pub fn run(args: &[String]) -> Result<()> {
                 st
             };
             return layers(&gfx, staged, icons, &dir, &names, scale);
+        }
+        if name.starts_with("screen") {
+            use smooth_core::config::TouchShape;
+            let Some(sharp) = val("wall").and_then(|w| os::image::load(w, 4096).ok()) else {
+                eprintln!("a screen needs a wallpaper: wall=picture.png");
+                std::process::exit(2);
+            };
+            let mut soft = os::image::load(val("wall").unwrap_or(""), 480).unwrap_or_else(|_| sharp.clone());
+            soft.blur(9);
+            let (sharp, soft) = (Bitmap::new(sharp.w, sharp.h, sharp.bgra), Bitmap::new(soft.w, soft.h, soft.bgra));
+            (st.cfg.bar.band, st.main, st.code, st.keyboard, st.attention) = (true, 1, None, "EN".into(), Default::default());
+            (st.cfg.notch.shape, st.cfg.notch.glassy, st.cfg.bar.icon_size) = (if has("notch") { TouchShape::Notch } else { TouchShape::Island }, 0.9, 30.0);
+            st.sound.volume = 0.8;
+            let apps = [("Chrome", "Google Chrome"), ("Microsoft.VisualStudioCode", "Visual Studio Code"), ("Microsoft.Office.EXCEL.EXE.15", "Excel"), ("Microsoft.Office.WINWORD.EXE.15", "Word"), ("Microsoft.Windows.RemoteDesktop", "Remote Desktop")];
+            for (id, app) in apps {
+                st.apps.push(os::apps::App { id: id.into(), name: app.into(), ..Default::default() });
+                st.tasks.push(Task { id: id.into(), windows: if id == "Chrome" { vec![900] } else { vec![] }, pinned: true });
+            }
+            st.tasks.retain(|t| t.id != "Notes");
+            st.owner.insert(900, "Chrome".into());
+            st.wins.push(os::wins::Win { hwnd: 900, title: "Trip to the hills".into(), aumid: "Chrome".into(), exe: String::new(), pid: 1, minimized: false, monitor: 1 });
+            st.active = if name.contains("window") { 900 } else { 0 };
+            st.taskbar_pins = st.tasks.iter().map(|t| t.id.clone()).take(12).collect();
+            if name == "screen-notice" {
+                st.toast = st.notes.first().map(|n| Toast { note: n.clone(), until: Instant::now() + Duration::from_secs(60), to: To::Sender });
+            }
+            if has("eyes") {
+                st.track = None;
+                st.cfg.notch.eye_look = smooth_core::config::EyeShape::Round;
+                st.eyes = Some(smooth_compose::ink::Show { n: 2, mirror: false, long: 1, rage: false });
+            }
+            let out = args.get(1).cloned().unwrap_or("out.png".into());
+            for _ in 0..2 {
+                let (w, h, px) = desk(&gfx, &st, name, &sharp, &soft, scale)?;
+                let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
+                for k in wanted {
+                    let i = crate::icons::load(&k, None).map(|p| Bitmap::new(p.w, p.h, p.bgra));
+                    st.icons.borrow_mut().insert(k, i);
+                }
+                os::image::save_png(std::path::Path::new(&out), &Pixels { w, h, bgra: px })?;
+            }
+            return Ok(());
         }
         let Some(list) = pick(&mut st, name) else {
             eprintln!("unknown view: {name}");
@@ -102,6 +148,21 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.main = 1;
             (st.code, st.track) = (None, None);
             return Some(vec![]);
+        }
+        "band" | "band-clock" | "band-eyes" | "band-pill" | "band-pill-eyes" => {
+            if name.contains("pill") {
+                st.cfg.notch.shape = smooth_core::config::TouchShape::Island;
+            }
+            (st.cfg.bar.band, st.main, st.code, st.keyboard) = (true, 1, None, "VI".into());
+            st.attention = Default::default();
+            if !matches!(name, "band" | "band-pill") {
+                st.track = None;
+            }
+            if name.ends_with("eyes") {
+                st.cfg.notch.eye_look = smooth_core::config::EyeShape::Round;
+                st.eyes = Some(smooth_compose::ink::Show { n: 2, mirror: false, long: 1, rage: false });
+            }
+            What::Band
         }
         "home" => What::Home,
         "month" => {
@@ -248,6 +309,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
+        "menu-power" => What::Menu(Menu::Power),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
         "tip" => What::Tip("Visual Studio Code".into()),
@@ -485,7 +547,11 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     let mut out = Out::default();
     p.inner(r, |p| {
-        let c = if matches!(w, What::Notch(_)) { views::notch::palette(st) } else { st.pal };
+        let c = match w {
+            What::Notch(_) => views::notch::palette(st),
+            What::Band => views::band::palette(st),
+            _ => st.pal,
+        };
         let mut ui = Ui::new(p, st, ctx);
         ui.c = c;
         views::draw(&mut ui, w);
@@ -563,6 +629,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     let mut ctx = Ctx { title: crate::ui::TITLE, apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
     let (w, h) = match list.first() {
         None => (1920.0, 130.0),
+        Some(What::Band) => (1920.0, 60.0),
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
             (s.0 + 80.0, s.1 + 80.0)
@@ -576,7 +643,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
         }
         match list.first() {
             None => {
-                let all = if st.cfg.bar.dock { layout::dock(st, sh, &mut ctx) } else { layout::islands(st, sh, &mut ctx, None) };
+                let all = if st.cfg.bar.docked() { layout::dock(st, sh, &mut ctx) } else { layout::islands(st, sh, &mut ctx, None) };
                 for (i, r) in all {
                     let r = r.offset(0.0, h - ctx.h);
                     let what = What::Island(i);
@@ -586,6 +653,19 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
+                if *x == What::Band {
+                    // The whole edge, with the notch on it.
+                    let r = views::band::place(st, ctx);
+                    let c = views::band::palette(st);
+                    p.fill_gradient(r, 0.0, &[(0.0, c.tint.0), (1.0, c.tint.1)], false);
+                    view(p, st, ctx, x, r);
+                    let n = What::Notch(None);
+                    let (w, h) = views::size(st, sh, ctx, &n);
+                    let r = rect(views::notch::middle(st, ctx.w) - w / 2.0, views::notch::upper(st), w, h);
+                    p.fill(r, views::corner(st, &n, r.h), views::notch::BASE.alpha(st.cfg.notch.glassy));
+                    view(p, st, ctx, &n, r);
+                    return;
+                }
                 if matches!(x, What::Notch(_)) {
                     // It hangs from the edge, or a little below it.
                     let r = r.offset(0.0, views::notch::upper(st) - 40.0);
@@ -601,6 +681,94 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
     Ok((pw, ph, px))
 }
 
+/// A whole screen: the wallpaper, maybe a window, both bars and what is open: `screen-touch out.png wall=picture.png`.
+fn desk(gfx: &Rc<Gfx>, st: &State, name: &str, sharp: &Bitmap, soft: &Bitmap, scale: f32) -> Result<(u32, u32, Vec<u8>)> {
+    let sh = &gfx.shared;
+    let mut ctx = Ctx { title: crate::ui::TITLE, apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
+    let (pw, ph) = ((ctx.w * scale) as u32, (ctx.h * scale) as u32);
+    let px = gfx.offscreen(pw, ph, scale, |p| {
+        let all = p.area();
+        p.image(sharp, all, 0.0, 1.0);
+        let glass = |p: &mut Painter, c: &Palette, r: Rect, q: f32, solid: f32| {
+            p.rounded(r, q, |p| {
+                p.image(soft, all, 0.0, 1.0);
+                p.fill_gradient(r, 0.0, &[(0.0, c.tint.0.alpha(c.tint.0.a * solid)), (1.0, c.tint.1.alpha(c.tint.1.a * solid))], false);
+            });
+            if c.rim.a > 0.0 {
+                p.stroke(r, q, 1.0, c.rim);
+            }
+        };
+        let docked = layout::dock(st, sh, &mut ctx);
+        if name.contains("window") {
+            let top = views::band::height(st);
+            browser(p, rect(0.0, top, ctx.w, docked[0].1.y - 8.0 - top), st.pal.dark);
+        }
+        let band = views::band::place(st, ctx);
+        let c = views::band::palette(st);
+        glass(p, &c, band, 0.0, 1.0);
+        let spots = view(p, st, ctx, &What::Band, band).spots;
+        for (i, r) in &docked {
+            let what = What::Island(*i);
+            glass(p, &st.pal, *r, views::corner(st, &what, r.h), 1.0);
+            view(p, st, ctx, &what, *r);
+        }
+        let open = name.ends_with("touch").then_some(Nook::Home);
+        let n = What::Notch(open);
+        let (w, h) = views::size(st, sh, ctx, &n);
+        let r = rect((views::notch::middle(st, ctx.w) - w / 2.0).round(), views::notch::upper(st), w, h);
+        glass(p, &views::notch::palette(st), r, views::corner(st, &n, r.h), st.cfg.notch.glassy);
+        view(p, st, ctx, &n, r);
+        let what = match name {
+            "screen-quick" => What::Quick(Quick::Main),
+            "screen-start" => What::Start,
+            _ => return,
+        };
+        // Below the button that opens it.
+        let from = spots.iter().find(|s| matches!(&s.act, Act::Toggle(w) if *w == what)).map_or(band, |s| s.r.offset(band.x, band.y));
+        let r = layout::below(st, ctx, from, views::size(st, sh, ctx, &what));
+        glass(p, &st.pal, r, views::corner(st, &what, r.h), 1.0);
+        view(p, st, ctx, &what, r);
+    })?;
+    Ok((pw, ph, px))
+}
+/// A window that fills what the bars leave, with tabs up to its edge.
+fn browser(p: &mut Painter, r: Rect, dark: bool) {
+    let pick = |a: u32, b: u32| rgb(if dark { a } else { b });
+    let (frame, page, line, text, dim) = (pick(0x1b1d22, 0xdfe4ec), pick(0x26282e, 0xffffff), pick(0x3a3d45, 0xe8ebf0), pick(0xe8eaee, 0x20242b), pick(0x9a9fa9, 0x7d8490));
+    p.fill(r, 0.0, page);
+    p.fill(rect(r.x, r.y, r.w, 42.0), 0.0, frame);
+    let word = |p: &Painter, s: &str, a: Rect, size: f32, bold: u16, c: Color| p.text(s, a, Ui::style(size, bold, c, smooth_compose::Align::Left));
+    for (i, name) in ["Trip to the hills", "Weather map", "Packing list", "Train times", "Photos", "Recipes"].into_iter().enumerate() {
+        let t = rect(12.0 + i as f32 * 244.0, r.y + 7.0, 238.0, 35.0);
+        if i == 0 {
+            p.fill(rect(t.x, t.y, t.w, t.h + 12.0), 10.0, page);
+        }
+        p.circle(t.x + 20.0, t.cy(), 6.0, [0x4d9de0, 0xf2a541, 0x5bb98c, 0xe15554, 0x9b7ede, 0xe0709b].map(rgb)[i]);
+        word(p, name, rect(t.x + 36.0, t.y, 160.0, t.h), 12.5, if i == 0 { 600 } else { 400 }, if i == 0 { text } else { dim });
+        p.icon(g::CLOSE, rect(t.right() - 30.0, t.y, 20.0, t.h), 9.0, dim);
+    }
+    p.fill(rect(r.x, r.y + 42.0, r.w, 50.0), 0.0, page);
+    for (i, gl) in ['\u{E72B}', '\u{E72A}', '\u{E72C}'].into_iter().enumerate() {
+        p.icon(gl, rect(18.0 + i as f32 * 36.0, r.y + 42.0, 24.0, 50.0), 14.0, dim);
+    }
+    p.fill(rect(140.0, r.y + 50.0, r.w - 200.0, 34.0), 17.0, line);
+    word(p, "example.org/trips/hills", rect(160.0, r.y + 50.0, 400.0, 34.0), 12.5, 400, text);
+    p.fill(rect(r.x, r.y + 92.0, r.w, 1.0), 0.0, line);
+    let (x, y) = (r.x + 300.0, r.y + 150.0);
+    word(p, "Trip to the hills", rect(x, y, 900.0, 56.0), 40.0, 700, text);
+    word(p, "Three days, two huts and one long ridge", rect(x, y + 58.0, 900.0, 30.0), 17.0, 400, dim);
+    for (i, w) in [1240.0, 1310.0, 1180.0, 860.0].into_iter().enumerate() {
+        p.fill(rect(x, y + 116.0 + i as f32 * 28.0, w, 12.0), 6.0, line);
+    }
+    for (i, (a, b)) in [(0x7fb7e6, 0x3f6fb0), (0xf6c177, 0xd9774f), (0x8fd3b6, 0x3c8f86)].into_iter().enumerate() {
+        let c = rect(x + i as f32 * 446.0, y + 256.0, 420.0, 250.0);
+        p.fill_gradient(c, 18.0, &[(0.0, rgb(a)), (1.0, rgb(b))], false);
+        word(p, ["The first hut", "The ridge", "Down to the lake"][i], rect(c.x + 4.0, c.bottom() + 12.0, 380.0, 26.0), 16.0, 600, text);
+        p.fill(rect(c.x + 4.0, c.bottom() + 48.0, 330.0, 10.0), 5.0, line);
+        p.fill(rect(c.x + 4.0, c.bottom() + 70.0, 260.0, 10.0), 5.0, line);
+    }
+}
+
 /// A made-up day, so that every view has something to show.
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
@@ -613,6 +781,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let day = Date::new(2026, 5, 14);
     (st.now, st.day) = (day.at(16 * 60 + 29), day);
     st.user = "Ada Nowak".into();
+    st.hibernates = true;
     let picture = match wall {
         Some(f) => os::image::load(f, if accent.is_some() { 4096 } else { 480 }).ok(),
         None => None,
@@ -708,7 +877,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
+    let bt = |n: &str, connected, battery| os::net::Bluetooth { container: n.len() as u128, name: n.into(), audio: n != "Keyboard", connected, battery, ..Default::default() };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -720,7 +889,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         networks: vec![wifi("Lighthouse", 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
         barred: false, blocked: false,
         failed: Some("Harbour Guest".into()),
-        devices: vec![bt("Headphones", true, Some(80)), bt("Keyboard", false, None)],
+        devices: vec![bt("Headphones", true, Some(80)), bt("Desk speaker", false, None), bt("Keyboard", false, None)],
     };
     st.wifi_ask = Some("Library".into());
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });

@@ -262,6 +262,8 @@ fn rows(l: &mut List, p: Page) {
         Page::Bar => {
             l.section(tr("Position"));
             l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
+            l.pick(tr("Size of the taskbar"), "", picks!(cfg.bar.size, bar.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
+            l.toggle(tr("Status bar"), if cfg.bar.edge == Edge::Top { tr("Only while the bar is at the bottom") } else { tr("At the top, as on a Mac; the bar below keeps only the apps") }, cfg.bar.band, |c| c.bar.band ^= true);
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
                 l.pick(
@@ -271,18 +273,22 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             let shape = |full: bool, dock: bool| Rc::new(move |c: &mut Config| (c.bar.full_width, c.bar.dock) = (full, dock)) as Change;
-            let (full, dock) = (cfg.bar.full_width, cfg.bar.dock);
+            let (full, dock, band) = (cfg.bar.full_width, cfg.bar.dock, cfg.bar.banded());
             let sub = match (full, dock) {
                 (true, _) => tr("Drag the lines on the bar to change the widths"),
                 (_, true) => tr("The apps in the middle, everything else in the corners"),
                 _ => tr("Drag islands along the bar to arrange them."),
             };
-            l.pick(tr("Shape of the bar"), sub, &[(tr("Full width"), full, shape(true, false)), (tr("Dock"), dock, shape(false, true)), (tr("Islands"), !full && !dock, shape(false, false))]);
-            if dock {
+            if !band {
+                l.pick(tr("Shape of the bar"), sub, &[(tr("Full width"), full, shape(true, false)), (tr("Dock"), dock, shape(false, true)), (tr("Islands"), !full && !dock, shape(false, false))]);
+            }
+            if dock && !band {
                 l.toggle(tr("Greeting in the left corner"), tr("Without it the pill only comes when there is something to tell"), cfg.bar.greeting, |c| c.bar.greeting ^= true);
                 l.toggle(tr("Clock and status in the right corner"), tr("Win + A opens quick settings without it, too"), cfg.bar.status, |c| c.bar.status ^= true);
             }
-            l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            if !band {
+                l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            }
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),
@@ -293,15 +299,31 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
-            l.section(tr("Islands"));
+            if band {
+                l.section(tr("On the status bar"));
+                l.pick(tr("Size of the status bar"), tr("Touch goes with it"), picks!(cfg.bar.band_size, bar.band_size; tr("Small") => BandSize::Small, tr("Normal") => BandSize::Normal, tr("Large") => BandSize::Large));
+                if let Some(q) = l.row(tr("Opacity"), tr("How strongly the glass is coloured"), 250.0) {
+                    l.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), (cfg.bar.band_tint - 0.3) / 0.65, None, tr("Opacity"), Slide::BandTint);
+                    let color = l.ui.c.text;
+                    l.ui.right(&smooth_core::i18n::percent((cfg.bar.band_tint * 100.0).round()), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                }
+                for (k, name) in Bar::BAND.into_iter().zip([tr("Window title"), tr("Weather"), tr("Keyboard"), tr("Sound"), tr("Battery"), tr("Network"), tr("Search"), tr("Date and time")]) {
+                    let on = cfg.bar.on_band(k);
+                    l.switch(name, "", on, Act::Set(Rc::new(move |c| if on { c.bar.band_hidden.push(k.into()) } else { c.bar.band_hidden.retain(|h| h != k) })));
+                }
+            } else {
+                l.section(tr("Islands"));
+            }
             l.toggle(tr("Music on the bar"), tr("Touch shows what plays either way"), cfg.bar.music, |c| c.bar.music ^= true);
-            l.note(tr("Drag islands along the bar to arrange them."));
+            if !band {
+                l.note(tr("Drag islands along the bar to arrange them."));
+            }
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
+            for i in Island::ALL.iter().copied().filter(|i| !band && !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
-            if cfg.bar.order.contains(&Island::Disk) {
+            if !band && cfg.bar.order.contains(&Island::Disk) {
                 l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             }
             l.section(tr("Apps"));
@@ -335,9 +357,11 @@ fn rows(l: &mut List, p: Page) {
             let n = &cfg.notch;
             l.section(tr("At the top edge"));
             l.toggle(tr("Show Touch"), if cfg.bar.edge == Edge::Top { tr("Only while the bar is at the bottom") } else { "" }, n.on, |c| c.notch.on ^= true);
-            l.pick(tr("Shape"), if n.shape == TouchShape::Island { tr("A pill below the edge, as on an iPhone") } else { "" }, picks!(n.shape, notch.shape; tr("Notch") => TouchShape::Notch, tr("Dynamic Island") => TouchShape::Island));
+            l.pick(tr("Shape"), if n.shape == TouchShape::Island && !cfg.bar.banded() { tr("A pill below the edge, as on an iPhone") } else { "" }, picks!(n.shape, notch.shape; tr("Notch") => TouchShape::Notch, tr("Dynamic Island") => TouchShape::Island));
             l.toggle(tr("Open when pointed at"), tr("Otherwise with a click"), n.hover, |c| c.notch.hover ^= true);
-            l.button(tr("Place"), tr("Drag it by its date to move it"), tr("Back to the middle"), Act::Set(Rc::new(|c| c.notch.at = 0.5)));
+            if !cfg.bar.banded() {
+                l.button(tr("Place"), tr("Drag it by its date to move it"), tr("Back to the middle"), Act::Set(Rc::new(|c| c.notch.at = 0.5)));
+            }
             if let Some(q) = l.row(tr("Opacity"), tr("The blurred wallpaper shows through"), 250.0) {
                 let v = (n.glassy - Notch::GLASSIEST) / (1.0 - Notch::GLASSIEST);
                 l.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), v, None, tr("Opacity"), Slide::Glassy);

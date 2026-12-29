@@ -43,7 +43,7 @@ impl App {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
-                if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
+                if at.slot == Slot::Band || matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(&self.st, p) != Some(i))) {
                     self.close(false);
                 }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
@@ -55,14 +55,21 @@ impl App {
                 self.open(w, Some(at.monitor), from)
             }
             Act::Toggle(w) => {
-                if self.is_open(&w, at.monitor) && !self.soft {
+                // On the status bar each page of the quick settings has a button of its own.
+                let other = at.slot == Slot::Band && self.panel() != Some(&w);
+                if self.is_open(&w, at.monitor) && !self.soft && !other {
                     self.close(true)
                 } else {
-                    let from = (self.st.cfg.bar.floats() && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
+                    let from = (at.slot == Slot::Band || self.st.cfg.bar.floats() && panel_owner(&w).is_some() || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
                     self.open(w, Some(at.monitor), from)
                 }
             }
             Act::Close => self.close(true),
+            Act::Keyboard => {
+                util::next_keyboard();
+                // The program answers in its own time.
+                self.after(Tick::Keyboard, 120);
+            }
 
             Act::App(id) => self.app(&id, at.monitor),
             Act::Windows(id) => self.open(What::Windows(id), Some(at.monitor), Some(at.from)),
@@ -272,6 +279,7 @@ impl App {
                 match s {
                     Session::Lock => util::session::lock(),
                     Session::Sleep => util::session::sleep(),
+                    Session::Hibernate => util::session::hibernate(),
                     Session::SignOut => util::session::sign_out(),
                     Session::Restart => util::session::restart(),
                     Session::ShutDown => util::session::shut_down(),
@@ -290,6 +298,13 @@ impl App {
             Act::Bluetooth(on) => {
                 self.st.net.bluetooth = Some(on);
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
+                self.dirty |= topic::NET;
+            }
+            Act::Link(id, on) => {
+                if let Some(d) = self.st.net.devices.iter_mut().find(|d| d.container == id) {
+                    (d.going, d.failed) = (Some(on), false);
+                }
+                let _ = self.to.net.send(net::Cmd::Link(id, on));
                 self.dirty |= topic::NET;
             }
             Act::Connect(ssid, ask) => {

@@ -1,4 +1,5 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
+pub mod band;
 pub mod bar;
 pub mod clips;
 pub mod home;
@@ -70,6 +71,7 @@ pub fn title(st: &State, w: &What) -> String {
         What::Tip(t) => t.clone(),
         What::Island(i) | What::Widget(i) => settings::island_name(*i).into(),
         What::Notch(p) => p.map_or(tr("Touch"), notch::name).into(),
+        What::Band => tr("Status bar").into(),
     }
 }
 
@@ -102,6 +104,7 @@ pub fn topics(w: &What) -> u32 {
         What::Carried(_) => APPS | ICONS,
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
+        What::Band => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | APPS | TRAY | ICONS,
         What::Notch(None) => CLOCK | MEDIA | TIMER | VIEW,
         What::Notch(Some(_)) => CLOCK | MEDIA | TIMER | VIEW | SOUND | NET | POWER | STATS | WEATHER | AGENDA | LISTS | EDIT | ICONS | SEARCH | NOTES | SCREEN | WALL | APPS,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
@@ -181,6 +184,7 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, w: &What) -> (f32, f32) {
         What::Settings(_) => (settings::W.min(ctx.w - 24.0), settings::H.min(ctx.h - 90.0)),
         What::Welcome(_) => welcome::SIZE,
         What::Notch(p) => notch::size(st, *p),
+        What::Band => (band::place(st, ctx).w, band::place(st, ctx).h),
     }
 }
 
@@ -197,6 +201,7 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 pub fn corner(st: &State, w: &What, h: f32) -> f32 {
     match w {
         What::Notch(p) => notch::radius(st, p.is_some(), h),
+        What::Band => 0.0,
         w => radius(&st.cfg.corners, w, h),
     }
 }
@@ -240,6 +245,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         What::Settings(p) => settings::draw(ui, *p),
         What::Welcome(n) => welcome::draw(ui, *n),
         What::Notch(p) => notch::draw(ui, *p),
+        What::Band => band::draw(ui),
     }
 }
 

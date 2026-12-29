@@ -12,7 +12,7 @@ use smooth_core::color::{Color, Palette};
 use smooth_core::config::Edge;
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Spring};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -31,7 +31,10 @@ pub struct Cx<'a> {
     pub pal: Palette,
 }
 
-const TILE: f32 = 480.0;
+/// Low enough to be painted between two pictures of the screen while scrolling.
+const TILE: f32 = 184.0;
+/// So far beside the view strips are painted already.
+const AHEAD: f32 = 230.0;
 /// Where strip `i` begins and how high it is. It ends on a whole pixel, or two strips would share one,
 /// and what is translucent would show a line there.
 fn strip(i: i32, total: f32, k: f32) -> (f32, f32) {
@@ -69,6 +72,8 @@ struct Body {
     clip: ContainerVisual,
     scroller: ContainerVisual,
     strips: BTreeMap<i32, Layer>,
+    /// The pictures each strip shows.
+    shows: HashMap<i32, HashSet<String>>,
     hover: Frame,
     ring: Option<Frame>,
     focus: Option<Frame>,
@@ -98,14 +103,18 @@ impl Body {
         thumb.SetOpacity(0.0)?;
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
+        Ok(Body { clip, scroller, strips: BTreeMap::new(), shows: HashMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
+        self.repaint(cx, w, again, &HashSet::new())
+    }
+    /// `again`: all that is there. Otherwise what is new, and what shows one of these pictures.
+    fn repaint(&mut self, cx: &Cx, w: &What, again: bool, arrived: &HashSet<String>) -> Result<()> {
         let k = cx.scale;
         let tile = tile(k);
         let last = ((self.total / tile).ceil() as i32 - 1).max(0);
-        let from = (((self.scroll - tile * 0.5) / tile).floor() as i32).clamp(0, last);
-        let to = (((self.scroll + self.area.h + tile * 0.5) / tile).floor() as i32).clamp(0, last);
+        let from = (((self.scroll - AHEAD) / tile).floor() as i32).clamp(0, last);
+        let to = (((self.scroll + self.area.h + AHEAD) / tile).floor() as i32).clamp(0, last);
         let kids = self.scroller.Children()?;
         self.strips.retain(|i, l| {
             let keep = (from - !again as i32..=to + !again as i32).contains(i);
@@ -114,10 +123,13 @@ impl Body {
             }
             keep
         });
+        self.shows.retain(|i, _| self.strips.contains_key(i));
         for i in from..=to {
-            if self.strips.contains_key(&i) && !again {
+            let stale = again || self.shows.get(&i).is_some_and(|s| !s.is_disjoint(arrived));
+            if self.strips.contains_key(&i) && !stale {
                 continue;
             }
+            cx.st.asked.borrow_mut().clear();
             let (y, h) = strip(i, self.total, k);
             let fresh = !self.strips.contains_key(&i);
             if fresh {
@@ -133,6 +145,7 @@ impl Body {
                     *out = ui.out;
                 })
             })?;
+            self.shows.insert(i, cx.st.asked.take());
             if fresh {
                 let top = (y * k).round();
                 l.visual.SetOffset(Vector3 { X: 0.0, Y: top, Z: 0.0 })?;
@@ -266,6 +279,8 @@ pub struct Page {
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
+    /// The pictures on it, without those in the scrolled part.
+    shows: HashSet<String>,
     turned: bool,
     /// Follows the pointer, so it is not told where to be.
     pub held: Option<String>,
@@ -298,6 +313,7 @@ impl Page {
             eyes: None,
             sprites: HashMap::new(),
             gone: vec![],
+            shows: HashSet::new(),
             turned: false,
             held: None,
             out: Out::default(),
@@ -310,6 +326,17 @@ impl Page {
         }
     }
 
+    /// Some pictures have come. Mostly that concerns nothing here, or one strip of a list.
+    fn pictures(&mut self, cx: &Cx, glass: &Glass, w: &What, at: Rect) -> Result<()> {
+        let new = &cx.st.arrived;
+        if new.is_empty() || !self.shows.is_disjoint(new) {
+            return self.paint(cx, glass, w, at, false);
+        }
+        match &mut self.body {
+            Some(b) => b.repaint(cx, w, false, new),
+            None => Ok(()),
+        }
+    }
     /// The list that was there fades out under the new one, then goes.
     fn retire(&mut self, cx: &Cx, old: Body) -> Result<()> {
         let out = cx.motion.content_out();
@@ -333,12 +360,14 @@ impl Page {
             }
         }
         let mut out = Out::default();
+        cx.st.asked.borrow_mut().clear();
         self.chrome.paint(at.w, at.h, k, |p| {
             let mut ui = Ui::new(p, cx.st, cx.ctx);
             ui.c = cx.pal;
             views::draw(&mut ui, w);
             out = ui.out;
         })?;
+        self.shows = cx.st.asked.take();
         self.out = out;
         self.parts(cx)?;
         self.sprites(cx)?;
@@ -873,8 +902,9 @@ impl Page {
         }
     }
     /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
-    pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32) -> Result<bool> {
-        let spring = cx.motion.follow().map(|s| Spring::new(s.omega, 1.0));
+    /// `fine`: small steps close together, as two fingers make them. They want to be followed at once.
+    pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32, fine: bool) -> Result<bool> {
+        let spring = cx.motion.scroll(fine);
         match self.body.as_mut().filter(|b| b.limit() > 0.0) {
             Some(b) => b.go(cx, w, b.scroll + by, spring).map(|_| true),
             None => Ok(false),
@@ -984,8 +1014,10 @@ impl Surface {
             let was = std::mem::replace(&mut self.page, next);
             was.leave(out)?;
             self.old.push((was, Instant::now() + out));
-        } else if sized || other || dirty & views::topics(what) != 0 {
+        } else if sized || other || dirty & views::topics(what) & !views::topic::ICONS != 0 {
             self.page.paint(cx, &self.glass, what, r, false)?;
+        } else if dirty & views::topics(what) != 0 {
+            self.page.pictures(cx, &self.glass, what, r)?;
         }
         self.rect = r;
         self.glass.move_to(self.shape(cx, r), spring)

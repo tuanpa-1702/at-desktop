@@ -1,16 +1,39 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="Biểu tượng AT Desktop"></p>
 <h1 align="center">AT Desktop</h1>
 <p align="center"><a href="README.md">English</a> | <b>Tiếng Việt</b></p>
-<p align="center">Thanh taskbar gọn nhẹ thay cho taskbar của Windows 11, cùng Touch: hòn đảo ở mép trên màn hình chứa cả ngày của bạn.<br>Chỉ một file, khoảng 40 MB RAM.</p>
+<p align="center">Thanh trạng thái có tai thỏ hoặc Dynamic Island, Dock, cùng Touch: hòn đảo chứa cả ngày của bạn.<br>Gọn nhẹ, thay cho taskbar của Windows 11. Chỉ một file, khoảng 40 MB RAM.</p>
 <p align="center"><a href="https://github.com/tuanpa-1702/at-desktop/releases/latest"><b>Tải về</b></a> · <a href="CHANGELOG.md">Có gì mới</a></p>
 
-![Touch đang mở trang đầu](docs/images/touch-home.png)
+![Toàn màn hình: thanh trạng thái, Touch đang mở ở giữa và Dock](docs/images/screen-touch.png)
+
+## Xem nhanh
+
+| Thanh trạng thái và cửa sổ phóng to | Control Center |
+|---|---|
+| ![Trình duyệt nằm dưới thanh trạng thái, thấy đủ các tab](docs/images/screen-window.png) | ![Control Center mở dưới thanh trạng thái](docs/images/screen-quick.png) |
+| **Menu Start** | **Thông báo cạnh Dock** |
+| ![Menu Start mở từ thanh trạng thái](docs/images/screen-start.png) | ![Dock nhường chỗ cho thông báo](docs/images/screen-notice.png) |
+
+## Thanh trạng thái
+
+Mới trong bản 2.8.0. Bật *Settings → Bar → Status bar* để có thanh ở mép trên như macOS, thanh bên dưới chỉ còn ứng dụng. Cửa sổ phóng to bắt đầu ngay dưới thanh nên không gì che mất tab.
+
+![Cận cảnh thanh trạng thái, kiểu tai thỏ và kiểu Dynamic Island](docs/images/status-bar.png)
+
+- **Bên trái:** nút Start, tên ứng dụng đang dùng và tên cửa sổ. Bấm vào tên để mở menu của ứng dụng.
+- **Ở giữa:** Touch, kiểu tai thỏ hoặc Dynamic Island.
+- **Bên phải:** thời tiết, ngôn ngữ gõ, âm thanh, pin, mạng, tìm kiếm, Control Center và ngày. Bấm mục nào mở đúng phần đó. Lăn chuột để chỉnh âm lượng.
+- **Tùy chỉnh:** ba cỡ, độ mờ riêng, công tắc cho từng mục. Tự ẩn khi xem video hoặc chơi game toàn màn hình.
+
+Nếu không bật, Touch nằm riêng ở mép trên và taskbar bên dưới giữ kiểu bạn thích:
 
 ![Taskbar chạy hết chiều ngang màn hình](docs/images/taskbar.png)
 
 ## Touch
 
 Khi thu gọn, Touch hiện giờ, bài đang phát hoặc hẹn giờ. Rê chuột vào thì mở ở trang đầu, rời đi thì tự thu nhỏ. Chọn trang ở hàng tab phía trên, hoặc lật bằng con lăn hay vuốt hai ngón trên touchpad; trang nào không cần thì tắt đi. Touch có hai kiểu: tai thỏ liền mép màn hình, hoặc viên nổi như iPhone.
+
+![Touch đang mở trang đầu](docs/images/touch-home.png)
 
 ![Touch kiểu Dynamic Island](docs/images/touch-island.png)
 
@@ -47,9 +70,10 @@ Ngoài ra còn các trang việc cần làm, kệ tệp, trợ lý AI và hình 
 - **Ba kiểu:** dải liền hết chiều ngang, kéo vạch ngăn để đổi chiều rộng từng phần; Dock với ứng dụng ở giữa như macOS; hoặc các đảo rời nằm cạnh nhau.
 - **Biểu tượng đồng đều:** mỗi ứng dụng nằm trong một ô vuông bo góc cùng cỡ, kiểu macOS.
 - **Hiệu ứng lướt sóng:** ứng dụng nhô lên khi chuột lướt qua, chỉnh được độ cao.
-- **Thông báo** chạy gọn trong một dòng ở khối trên taskbar, và Windows không bật thông báo riêng nữa nếu bạn muốn.
+- **Thông báo** chạy gọn trong một dòng, cạnh Dock hoặc trên taskbar, và Windows không bật thông báo riêng nữa nếu bạn muốn.
 - **Viền đỏ** quanh ứng dụng đang có thông báo. Viền tự mất khi ứng dụng ngừng báo, hoặc bấm chuột phải → *Đánh dấu đã đọc*.
 - **Nhiều màn hình:** màn hình phụ hiện ứng dụng đang mở trên đó, cùng thời tiết, mạng, âm thanh, pin và giờ.
+- **Bluetooth:** kết nối, ngắt kết nối tai nghe và loa mà không cần mở cài đặt Windows.
 - **Start và tìm kiếm**, Alt+Tab, cài đặt nhanh, lịch, việc cần làm, hẹn giờ, danh sách đã sao chép.
 - **16 ngôn ngữ**, có tiếng Việt; giao diện sáng và tối.
 
@@ -58,6 +82,8 @@ Ngoài ra còn các trang việc cần làm, kệ tệp, trợ lý AI và hình 
 | ![Menu Start mở phía trên thanh](docs/images/start.png) | ![Cài đặt nhanh: mạng, Bluetooth, âm thanh, độ sáng, âm lượng](docs/images/quick.png) |
 | **Giao diện** | **Touch** |
 | ![Trang cài đặt giao diện](docs/images/settings.png) | ![Trang cài đặt Touch](docs/images/settings-touch.png) |
+
+![Thiết bị Bluetooth có nút kết nối, và menu nguồn](docs/images/bluetooth-power.png)
 
 ## Cài đặt
 
@@ -79,6 +105,8 @@ Cần Windows 11 bản x64. Đã chạy trên bản dựng 26300.
 
 | Muốn làm gì | Vào đâu |
 |---|---|
+| Thanh trạng thái ở mép trên, cỡ và các mục trên đó | *Settings → Bar → Status bar* |
+| Kích thước taskbar | *Settings → Bar → Size of the taskbar* |
 | Mọi cài đặt của Touch | *Settings → Touch* |
 | Kiểu tai thỏ hoặc Dynamic Island | *Settings → Touch → Shape* |
 | Độ mờ của Touch | *Settings → Touch → Opacity* |
@@ -118,7 +146,7 @@ Cần [Rust](https://rustup.rs) và Visual Studio C++ Build Tools, hoặc toolch
 cargo build --release -p smooth-shell
 ```
 
-File chạy nằm ở `target\release\ATDesktop.exe`. Ảnh Touch và Settings ở trên do chính chương trình vẽ ra với dữ liệu mẫu: `ATDesktop.exe --render notch-home out.png`.
+File chạy nằm ở `target\release\ATDesktop.exe`. Ảnh ở trên do chính chương trình vẽ ra với dữ liệu mẫu: `ATDesktop.exe --render screen-touch out.png wall=picture.png`.
 
 ## Nguồn gốc và giấy phép
 

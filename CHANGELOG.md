@@ -3,6 +3,21 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.8.0
+
+### New
+
+- **A status bar at the top, as on a Mac:** *Settings → Bar → Status bar*. It has Start and the app in front at the left, Touch in the middle, and weather, keyboard language, sound, battery, network, search, Control Center and the date at the right. Windows that fill the screen begin under it, so Touch no longer covers their tabs. It comes in three sizes, with an opacity of its own and a switch for every item.
+- **A dock with only the apps** goes with it. A notification comes at its right, and the two stay in the middle of the screen together.
+- **The size of the taskbar** can be chosen under *Settings → Bar*, apart from that of the status bar.
+- **Bluetooth:** headphones and speakers can be connected and disconnected on the Bluetooth page.
+- **Hibernate** in the power menu, on Touch and in search, where Windows allows it.
+
+### Fixed
+
+- Scrolling through all apps in Start stuttered while their icons were arriving.
+- A relaxed animation speed made scrolling slow.
+
 ## 2.7.1
 
 ### Fixed

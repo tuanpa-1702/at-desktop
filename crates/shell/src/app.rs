@@ -46,6 +46,12 @@ pub enum Tick {
     Windows,
     /// Is anything covering a screen?
     Look,
+    /// Which keyboard is it now?
+    Keyboard,
+    /// Pictures have come.
+    Pictures,
+    /// Load those that will be seen after scrolling.
+    Ahead,
     Cover,
     /// What came back to the screen is in its place by now.
     Settle,
@@ -297,6 +303,7 @@ impl App {
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
         st.installed = crate::install::installed();
+        st.hibernates = util::session::can_hibernate();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -501,6 +508,9 @@ impl App {
                 let _ = s.refresh(&self.st, self.motion, &self.shown, topic::ALL);
             }
         }
+        if dirty & topic::ICONS != 0 {
+            self.st.arrived.clear();
+        }
         let wanted: Vec<String> = self.st.wanted.borrow_mut().drain().collect();
         self.take_off();
         if std::mem::take(&mut self.reveal) {
@@ -535,6 +545,8 @@ impl App {
         };
         let nook = self.st.nook_open && self.visible && !self.game;
         let work = nook && (self.st.nook == Nook::System || self.st.nook == Nook::Home && self.st.cfg.notch.work);
+        // Beside a status bar the islands are not on the bar.
+        let bar = bar && !self.st.cfg.bar.banded();
         let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
         let stats = work || widget.is_some_and(|i| measured(&i)) || bar && self.st.cfg.bar.order.iter().any(measured);
         if stats && !self.waiting(Tick::Stats) {
@@ -614,7 +626,7 @@ impl App {
                     Some(What::Widget(i)) => Some(*i),
                     _ => None,
                 };
-                let bar = self.visible && !self.game && self.screens.iter().any(|s| s.side == Side::Here);
+                let bar = self.visible && !self.game && !self.st.cfg.bar.banded() && self.screens.iter().any(|s| s.side == Side::Here);
                 let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
                 let ask = StatsAsk {
                     disks: widget == Some(Island::Disk) || disk_bar || self.st.nook_shows(Nook::System),
@@ -663,7 +675,21 @@ impl App {
                 for s in &mut self.screens {
                     s.check_strip(&self.st);
                 }
+                self.keyboard_language();
                 self.after(Tick::Look, 2000);
+            }
+            Tick::Keyboard => self.keyboard_language(),
+            Tick::Pictures => self.dirty |= topic::ICONS,
+            Tick::Ahead => {
+                if self.panel() != Some(&What::Start) || !self.st.cfg.search.all_apps {
+                    return;
+                }
+                // Whoever scrolls through all apps finds their pictures there.
+                let missing: Vec<String> = self.st.apps.iter().map(|a| self.st.cfg.bar.icons.get(&a.id).unwrap_or(&a.id).clone()).filter(|k| !self.st.icons.borrow().contains_key(k)).take(400).collect();
+                for k in missing {
+                    self.st.icons.borrow_mut().insert(k.clone(), None);
+                    self.to.loader.load(k, None);
+                }
             }
             Tick::Cover => taskbar::cover_again(),
             Tick::Settle => {
@@ -915,6 +941,10 @@ impl App {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
         const FLASH: u32 = 0x8006;
         const DARK: u32 = 6;
+        const LANGUAGE: u32 = 8;
+        if code == LANGUAGE {
+            return self.after(Tick::Keyboard, 60);
+        }
         if code == FLASH && self.pass_to(h) {
             return;
         }
@@ -995,8 +1025,21 @@ impl App {
             self.after(Tick::Hop, time.as_millis() as u64 + 40);
         }
     }
+    /// Which keyboard the program in front has. Our own windows have one too, but nobody means that.
+    fn keyboard_language(&mut self) {
+        let front = wins::foreground();
+        if !self.st.cfg.bar.banded() || front == 0 || self.screens.iter().any(|s| s.input == front) {
+            return;
+        }
+        let now = util::keyboard();
+        if !now.is_empty() && now != self.st.keyboard {
+            self.st.keyboard = now;
+            self.dirty |= topic::PRIVACY;
+        }
+    }
     /// Another window came to the front.
     fn activated(&mut self) {
+        self.keyboard_language();
         let h = wins::root_owner(wins::foreground());
         if self.screens.iter().any(|s| s.input == h) || h == 0 {
             return;
@@ -1125,8 +1168,10 @@ impl App {
                 if st.icons.borrow().len() > 500 {
                     st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
                 }
+                st.arrived.insert(k.clone());
                 st.icons.borrow_mut().insert(k, p.map(|p| Bitmap::new(p.w, p.h, p.bgra)));
-                self.dirty |= topic::ICONS;
+                // They come by the dozen. Once for all of them is enough.
+                self.after(Tick::Pictures, 40);
             }
             Msg::Apps(v) => {
                 if st.apps == v {
@@ -1451,8 +1496,10 @@ impl App {
         let c = &self.st.cfg;
         wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
+        let top = c.bar.banded() && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
+            s.reserve_top(&self.st, top);
         }
     }
 
@@ -1746,6 +1793,17 @@ impl App {
         };
         let from = from.or_else(|| {
             let s = self.screen(monitor)?;
+            if let Some(b) = s.surface(Slot::Band) {
+                // From one page of the quick settings to the next it stays where it is.
+                if let Some(p) = self.shown.panel.as_ref().filter(|p| p.monitor == monitor && matches!((&p.what, &what), (What::Quick(_), What::Quick(_)))) {
+                    return Some(p.from);
+                }
+                let button = b.page.out.spots.iter().find(|x| matches!(&x.act, Act::Toggle(w) if *w == what));
+                let any = || b.page.out.spots.iter().find(|x| matches!(&x.act, Act::Toggle(What::Quick(Quick::Main))));
+                if let Some(x) = button.or_else(|| any().filter(|_| matches!(what, What::Quick(_) | What::Weather | What::Home))) {
+                    return Some(x.r.offset(b.rect.x, b.rect.y));
+                }
+            }
             if !self.st.cfg.bar.floats() || crate::overlay::panel_owner(&what).is_none() {
                 return [island, Island::Pill, Island::Status, Island::Apps].into_iter().find_map(|i| s.island(i));
             }
@@ -1809,6 +1867,7 @@ impl App {
             What::Start => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
+                self.later(Tick::Ahead, 350);
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
                 if self.st.cfg.search.recent {
@@ -1912,6 +1971,10 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
+        if what == What::Menu(Menu::Power) {
+            // It can be switched on and off in Windows at any time.
+            self.st.hibernates = util::session::can_hibernate();
+        }
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
@@ -2323,7 +2386,20 @@ impl App {
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
         }
-        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.wave != now.bar.wave || was.bar.icon_size != now.bar.icon_size || was.bar.tiles != now.bar.tiles {
+        if was.bar.banded() != now.bar.banded() {
+            self.close_nook();
+            self.reserve();
+            self.keyboard_language();
+        }
+        if (was.bar.band_size, was.bar.size) != (now.bar.band_size, now.bar.size) {
+            self.reserve();
+        }
+        if was.bar.band_tint != now.bar.band_tint {
+            for s in &mut self.screens {
+                s.tint_band(&self.st);
+            }
+        }
+        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.wave != now.bar.wave || was.bar.icon_size != now.bar.icon_size || was.bar.size != now.bar.size || was.bar.tiles != now.bar.tiles {
             self.after(Tick::Restyle, 0);
         }
         self.dirty = topic::ALL;

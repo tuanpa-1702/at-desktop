@@ -15,6 +15,17 @@ use smooth_core::{rect, Rect};
 pub const H: f32 = PILL_H;
 pub const PILL_H: f32 = 46.0;
 pub const SLOT: f32 = 42.0;
+/// How high the bar is on the screen. What is on it is laid out as if it were always `PILL_H`, and then
+/// made larger or smaller as a whole.
+pub fn high(st: &State) -> f32 {
+    (PILL_H * st.cfg.bar.size.factor()).round()
+}
+pub fn zoom(st: &State) -> f32 {
+    high(st) / PILL_H
+}
+pub fn slot(st: &State) -> f32 {
+    SLOT * zoom(st)
+}
 /// The sprite of the mark, among those of the apps.
 const START: &str = "start:";
 /// The picture of a screenshot in the pill.
@@ -55,32 +66,55 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     }
 }
 
+/// Its size on the screen.
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
-    let h = if i == Island::Pill { pill_height(st) } else { H };
+    let (w, h) = plain(st, sh, ctx, i);
+    ((w * zoom(st)).ceil(), (h * zoom(st)).round())
+}
+/// Its size before it is made larger or smaller.
+fn plain(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
+    let h = if i == Island::Pill { plain_height(st) } else { H };
     let mut f = Flow { ui: None, sh, c: st.pal, x: 0.0, h };
     island(&mut f, st, ctx, i);
     (f.x.ceil(), h)
 }
 pub fn pill_height(st: &State) -> f32 {
+    (plain_height(st) * zoom(st)).round()
+}
+fn plain_height(st: &State) -> f32 {
     match st.pill() {
         Pill::Toast if !st.cfg.alerts.ticker => 62.0,
         _ => PILL_H,
     }
 }
-/// Where the content starts when there is more room than it needs: it stays in the middle. The few apps of
+/// `w` is without the zoom, like the result. Where the content starts when there is more room than it needs: it stays in the middle. The few apps of
 /// another screen begin at its left edge instead.
 pub fn inset(st: &State, sh: &Shared, ctx: Ctx, i: Island, w: f32) -> f32 {
-    if i == Island::Apps && st.cfg.bar.full_width && ctx.monitor != st.main {
+    if i == Island::Apps && st.cfg.bar.full() && ctx.monitor != st.main {
         return 0.0;
     }
-    ((w - size(st, sh, ctx, i).0) / 2.0).floor().max(0.0)
+    ((w - plain(st, sh, ctx, i).0) / 2.0).floor().max(0.0)
+}
+/// Where the picture of a screenshot sits in a pill of that width, on the screen.
+pub fn shot_in(st: &State, sh: &Shared, ctx: Ctx, w: f32) -> Option<Rect> {
+    let k = zoom(st);
+    let r = shot_place(st)?.offset(inset(st, sh, ctx, Island::Pill, w / k), 0.0);
+    Some(rect(r.x * k, r.y * k, r.w * k, r.h * k))
 }
 pub fn draw(ui: &mut Ui, i: Island) {
+    let k = zoom(ui.st);
+    if k == 1.0 {
+        paint(ui, i);
+    } else {
+        ui.zoomed(k, ui.ctx, |ui| paint(ui, i));
+    }
+}
+fn paint(ui: &mut Ui, i: Island) {
     let (st, ctx, c, h) = (ui.st, ui.ctx, ui.c, ui.p.area().h);
     let sh = ui.p.shared();
     if let Some(whole) = whole(st, i) {
         let a = ui.p.area();
-        let s = ui.spot(a, &whole.0, if st.cfg.bar.full_width { 10.0 } else { a.h / 2.0 }, whole.1);
+        let s = ui.spot(a, &whole.0, if st.cfg.bar.full() { 10.0 } else { a.h / 2.0 }, whole.1);
         s.alt = Act::Open(What::Menu(Menu::Bar));
         s.detail = detail(st, i);
         s.take = st.shot.map(|s| s.id).filter(|_| i == Island::Pill && st.pill() == Pill::Shot);
@@ -260,7 +294,7 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     }
 }
 
-fn pinned_tray(st: &State) -> impl Iterator<Item = usize> + '_ {
+pub fn pinned_tray(st: &State) -> impl Iterator<Item = usize> + '_ {
     st.cfg.bar.tray_pins.iter().filter_map(|key| st.tray.iter().position(|t| t.available() && t.pin_key == *key))
 }
 
@@ -485,17 +519,23 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
     }
 }
 
+/// What the apps need besides themselves: their ends, and Start where it is not on the status bar.
+pub fn ends(st: &State) -> f32 {
+    (10.0 + if st.cfg.bar.banded() { 0.0 } else { SLOT }) * zoom(st)
+}
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
     f.gap(5.0);
-    f.add(SLOT, |ui, r| {
-        let a = r.center(36.0, 32.0);
-        ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
-        let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
-        s.alt = Act::Open(What::Menu(Menu::Power));
-        s.pic = Some(START.into());
-    });
+    if !st.cfg.bar.banded() {
+        f.add(SLOT, |ui, r| {
+            let a = r.center(36.0, 32.0);
+            ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw: Drawn::Mark, magnify: true });
+            let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
+            s.alt = Act::Open(What::Menu(Menu::Power));
+            s.pic = Some(START.into());
+        });
+    }
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
     for t in &tasks[..n] {
@@ -590,7 +630,7 @@ pub fn reading(sh: &Shared, n: &smooth_platform::notify::Note) -> std::time::Dur
 }
 
 /// Where the picture of a screenshot sits in the pill.
-pub fn shot_place(st: &State) -> Option<Rect> {
+fn shot_place(st: &State) -> Option<Rect> {
     let p = st.stash.get(st.shot?.id)?.picture?;
     let w = (SHOT_H * p.w as f32 / p.h.max(1) as f32).clamp(SHOT_H, 64.0).round();
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))

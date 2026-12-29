@@ -293,6 +293,7 @@ impl App {
             }
             Act::NookPower(on) => {
                 self.st.nook_power = on;
+                self.st.hibernates = util::session::can_hibernate();
                 self.dirty |= topic::VIEW;
             }
             Act::NookMove => {}

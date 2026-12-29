@@ -183,6 +183,10 @@ impl Motion {
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)
     }
+    /// A list under the wheel or two fingers. It is no show, so the chosen speed does not slow it down.
+    pub fn scroll(&self, fine: bool) -> Option<Spring> {
+        (!self.reduced).then(|| Spring::new(if fine { 60.0 } else { 26.0 } * self.k().max(1.0), 1.0))
+    }
     /// Eyes that keep to the pointer: hardly behind it, and only without a jump.
     pub fn gaze(&self) -> Option<Spring> {
         self.spring(75.0, 1.0)

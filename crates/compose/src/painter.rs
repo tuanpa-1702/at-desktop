@@ -332,6 +332,23 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
         }
     }
+    /// The area between points, its corners rounded by a line of that width around it.
+    pub fn shape(&self, points: &[(f32, f32)], soft: f32, col: Color) {
+        let [first, rest @ ..] = points else { return };
+        let g = self.path(|s| unsafe {
+            s.BeginFigure(v2(first.0, first.1), D2D1_FIGURE_BEGIN_FILLED);
+            rest.iter().for_each(|p| s.AddLine(v2(p.0, p.1)));
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+        });
+        if let (Some(g), Some(b)) = (g, self.brush(col)) {
+            unsafe {
+                self.dc.FillGeometry(&g, &b, None);
+                if soft > 0.0 {
+                    self.dc.DrawGeometry(&g, &b, soft, &self.gfx.shared.round);
+                }
+            }
+        }
+    }
     /// The line of a pen, whole, in the middle of `a`.
     pub fn pen(&self, l: &crate::ink::Line, a: Rect, cols: &[Color]) {
         let (k, at) = crate::ink::fit(a, l);
@@ -608,6 +625,16 @@ impl<'a> Painter<'a> {
         let mut p = Painter::new(self.dc, self.gfx, base, self.scale, (r.w, r.h));
         // Things may stick out of `r`, so only the outer limits count.
         p.seen = self.seen.offset(-r.x, -r.y);
+        draw(&mut p);
+        drop(p);
+        unsafe { self.dc.SetTransform(&self.base) }
+    }
+    /// Draw everything `k` times as large.
+    pub fn zoomed(&mut self, k: f32, draw: impl FnOnce(&mut Painter)) {
+        let b = self.base;
+        let base = Matrix3x2 { M11: b.M11 * k, M12: b.M12 * k, M21: b.M21 * k, M22: b.M22 * k, ..b };
+        let mut p = Painter::new(self.dc, self.gfx, base, self.scale * k, (self.size.0 / k, self.size.1 / k));
+        p.seen = rect(self.seen.x / k, self.seen.y / k, self.seen.w / k, self.seen.h / k);
         draw(&mut p);
         drop(p);
         unsafe { self.dc.SetTransform(&self.base) }

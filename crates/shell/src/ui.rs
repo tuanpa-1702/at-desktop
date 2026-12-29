@@ -19,6 +19,8 @@ pub mod g {
     pub const MUTE: char = '\u{E74F}';
     pub const POWER: char = '\u{E7E8}';
     pub const LOCK: char = '\u{E72E}';
+    /// What is open is kept on the disk until somebody comes back.
+    pub const FROZEN: char = '\u{E78C}';
     pub const MOON: char = '\u{E708}';
     pub const RESTART: char = '\u{E777}';
     pub const SIGN_OUT: char = '\u{F3B1}';
@@ -293,6 +295,35 @@ pub enum Kind {
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
         Ui { p, st, c: st.pal, out: Out::default(), ctx }
+    }
+    /// Draw everything `k` times as large, and declare it where it is then.
+    pub fn zoomed(&mut self, k: f32, ctx: Ctx, draw: impl FnOnce(&mut Ui)) {
+        let (st, c) = (self.st, self.c);
+        let mut out = Out::default();
+        self.p.zoomed(k, |p| {
+            let mut ui = Ui::new(p, st, ctx);
+            ui.c = c;
+            draw(&mut ui);
+            out = ui.out;
+        });
+        let r = |r: Rect| rect(r.x * k, r.y * k, r.w * k, r.h * k);
+        for s in &mut out.spots {
+            (s.r, s.glow) = (r(s.r), s.glow.map(|q| q * k));
+        }
+        for s in &mut out.sprites {
+            s.r = r(s.r);
+        }
+        if let Some(w) = &mut out.wave {
+            w.0 = r(w.0);
+        }
+        if let Some(m) = &mut out.marquee {
+            (m.0, m.2.size) = (r(m.0), m.2.size * k);
+        }
+        if let Some(t) = &mut out.ticker {
+            t.0 = r(t.0);
+            t.1.iter_mut().for_each(|w| w.1.size *= k);
+        }
+        self.out = out;
     }
     pub fn style(size: f32, weight: u16, color: Color, align: Align) -> TextStyle {
         TextStyle { size, weight, align, color, wrap: false }

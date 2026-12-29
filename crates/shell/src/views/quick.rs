@@ -423,11 +423,29 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 let mut r = a.cut_top(48.0).inset(12.0, 2.0);
                 ui.p.icon(g::BLUETOOTH, r.cut_left(20.0), 15.0, if d.connected { c.accent } else { c.dim });
                 r.cut_left(12.0);
-                if let Some(b) = d.battery {
-                    ui.right(&smooth_core::i18n::percent(b), r.cut_right(44.0), 12.5, 600, c.dim);
+                if d.audio {
+                    let label = if d.connected { tr("Disconnect") } else { tr("Connect") };
+                    let w = ui.p.measure(label, 12.0, 600).ceil() + 26.0;
+                    let b = r.cut_right(w).center(w, 28.0);
+                    r.cut_right(8.0);
+                    if d.going.is_none() {
+                        ui.p.fill(b, 14.0, if d.connected { c.track } else { c.accent });
+                        ui.center(label, b, 12.0, 600, if d.connected { c.text } else { c.on_accent });
+                        ui.spot(b, label, 14.0, Act::Link(d.container, !d.connected)).detail = d.name.clone();
+                    }
                 }
+                let state = match d.going {
+                    Some(true) => tr("Connecting…"),
+                    Some(false) => tr("Disconnecting…"),
+                    None if d.connected => tr("Connected"),
+                    None if d.failed => tr("Could not connect"),
+                    None if d.audio => tr("Paired"),
+                    // Mice, keyboards and the like come when they are used. Windows lets nobody call them.
+                    None => tr("Paired; connects by itself when used"),
+                };
+                let state = d.battery.map_or(state.to_string(), |b| format!("{state} · {}", smooth_core::i18n::percent(b)));
                 ui.text(&d.name, rect(r.x, r.y + 4.0, r.w, 20.0), 13.0, 600, c.text);
-                ui.text(if d.connected { tr("Connected") } else { tr("Paired") }, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, c.dim);
+                ui.text(&state, rect(r.x, r.y + 22.0, r.w, 16.0), 11.5, 400, if d.failed && d.going.is_none() { c.warn } else { c.dim });
             }
         }
         Quick::Sound => {

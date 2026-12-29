@@ -172,6 +172,22 @@ pub fn typed_languages() -> Vec<String> {
     let n = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayoutList(Some(&mut all)) };
     all.iter().take(n.max(0) as usize).map(|k| language_name(k.0 as usize as u16)).collect()
 }
+/// The keyboard of the program in front, in two letters such as `EN`.
+pub fn keyboard() -> String {
+    let id = unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)) }.0 as usize as u16;
+    if id == 0 {
+        return String::new();
+    }
+    language_name(id).split('-').next().unwrap_or("").to_uppercase()
+}
+/// Ask it for the next one, as Alt+Shift does.
+pub fn next_keyboard() {
+    const FORWARD: usize = 2;
+    const NEXT: isize = 1;
+    unsafe {
+        let _ = PostMessageW(Some(GetForegroundWindow()), WM_INPUTLANGCHANGEREQUEST, WPARAM(FORWARD), LPARAM(NEXT));
+    }
+}
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     unsafe {
@@ -366,6 +382,14 @@ pub mod session {
     pub fn sleep() {
         let _ = allow();
         std::thread::spawn(|| unsafe { SetSuspendState(false, false, false) });
+    }
+    /// Is it switched on in Windows, and can this computer do it?
+    pub fn can_hibernate() -> bool {
+        unsafe { IsPwrHibernateAllowed() }
+    }
+    pub fn hibernate() {
+        let _ = allow();
+        std::thread::spawn(|| unsafe { SetSuspendState(true, false, false) });
     }
     pub fn restart() {
         let _ = allow();

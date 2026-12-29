@@ -20,6 +20,8 @@ pub const TOP: f32 = 40.0;
 /// So far below the edge is it as a pill.
 const GAP: f32 = 8.0;
 pub const REST_H: f32 = 32.0;
+/// As a pill it lies within the status bar, with so much of the bar above and below it.
+const INSET: f32 = 2.0;
 pub const W: f32 = 580.0;
 /// While it says hello.
 const HELLO_H: f32 = 118.0;
@@ -69,7 +71,23 @@ fn hidden(st: &State) -> f32 {
     if island(st) { 0.0 } else { TOP }
 }
 pub fn upper(st: &State) -> f32 {
-    if island(st) { GAP } else { -TOP }
+    match (island(st), st.cfg.bar.banded()) {
+        (true, true) => INSET,
+        (true, false) => GAP,
+        _ => -TOP,
+    }
+}
+/// How high it is at rest.
+fn rest_h(st: &State) -> f32 {
+    match (st.cfg.bar.banded(), island(st)) {
+        (true, true) => super::band::height(st) - 2.0 * INSET,
+        (true, false) => super::band::height(st),
+        _ => REST_H,
+    }
+}
+/// How large what it shows at rest is. On the status bar it goes with that.
+fn zoom(st: &State) -> f32 {
+    if st.cfg.bar.banded() { super::band::zoom(st) } else { 1.0 }
 }
 pub fn radius(st: &State, open: bool, h: f32) -> f32 {
     match (island(st), open) {
@@ -77,7 +95,7 @@ pub fn radius(st: &State, open: bool, h: f32) -> f32 {
         // A pill, until it has to say more.
         (true, false) => (h / 2.0).min(44.0),
         (false, true) => 30.0,
-        (false, false) => ((h - TOP) * 0.4375).clamp(14.0, 34.0),
+        (false, false) => ((h - TOP) * 0.4375).max(14.0).min((h - TOP) * 0.46).min(34.0),
     }
 }
 pub fn size(st: &State, page: Option<Nook>) -> (f32, f32) {
@@ -91,16 +109,16 @@ fn room(st: &State, page: Option<Nook>) -> (f32, f32) {
             let k = st.cfg.notch.hello_size;
             ((if line_of(&st.cfg.notch.hello_text).is_some() { 296.0 } else { 340.0 } * k).round(), (HELLO_H * k).round())
         }
-        None if music(st) || st.timer.is_some() => (196.0, REST_H),
+        None if music(st) || st.timer.is_some() => ((196.0 * zoom(st)).round(), rest_h(st)),
         // The eyes come and go in the place of the clock, so nothing changes its size for them.
-        None => (clock_width(st), REST_H),
+        None => (clock_width(st), rest_h(st)),
         Some(_) => (W, H),
     }
 }
 /// Where its middle goes on a screen that wide, so that all of a page fits.
 pub fn middle(st: &State, w: f32) -> f32 {
     let half = W / 2.0 + 16.0;
-    if w < half * 2.0 {
+    if w < half * 2.0 || st.cfg.bar.banded() {
         w / 2.0
     } else {
         (w * st.cfg.notch.at).clamp(half, w - half).round()
@@ -162,7 +180,7 @@ pub fn writing(p: HelloPace) -> std::time::Duration {
 }
 /// How wide it is with nothing but the time on it.
 fn clock_width(st: &State) -> f32 {
-    if st.cfg.notch.date { 186.0 } else { 128.0 }
+    (if st.cfg.notch.date { 186.0 } else { 128.0 } * zoom(st)).round()
 }
 pub fn face(st: &State) -> Face {
     let n = &st.cfg.notch;
@@ -179,7 +197,7 @@ pub fn face(st: &State) -> Face {
     };
     let f = Face { eye, gap, pupil, angry: n.eye_look == EyeShape::Angry, turn: (0.0, 0.0), col, dark: BASE };
     // The largest are as high and wide as there is room beside the edges.
-    let room = ((REST_H - 6.0) / f.height()).min((clock_width(st) - 18.0) / f.width());
+    let room = ((rest_h(st) - 6.0 * rest_h(st) / REST_H) / f.height()).min((clock_width(st) - 18.0) / f.width());
     let k = room
         * match n.eye_size {
             EyeSize::Normal => 0.75,
@@ -193,7 +211,7 @@ pub fn face(st: &State) -> Face {
     }
     // As far as there is room beside and below them. Eyes without pupils move by themselves as well.
     let beside = (clock_width(st) - f.width()) / 2.0 - if f.pupil.is_none() { f.reach() } else { 0.0 };
-    Face { turn: ((beside - 7.0).clamp(2.0, 12.0), ((REST_H - f.height()) / 2.0 - 1.5).clamp(0.0, 3.0)), ..f }
+    Face { turn: ((beside - 7.0).clamp(2.0, 12.0), ((rest_h(st) - f.height()) / 2.0 - 1.5).clamp(0.0, 3.0)), ..f }
 }
 
 /// The eyes are there instead of the clock. Whatever happens on Touch comes first.
@@ -340,26 +358,28 @@ fn rest(ui: &mut Ui, a: Rect) {
         Some(t) => countdown(t.left().as_secs_f32().ceil() as i64),
         None => st.clock(minutes(st.now)),
     };
+    let k = zoom(st);
     if st.cfg.notch.date && !music(st) && st.timer.is_none() {
         let d = st.today();
         let short: String = smooth_core::i18n::month(d.m).chars().take(3).collect();
         let day = format!("{} {} {short}", capital(weekday_short(d.weekday())), d.d);
-        let (w, more) = (ui.p.measure(&time, 13.5, 700), ui.p.measure(&day, 12.5, 400));
-        let x = (a.w - w - 9.0 - more) / 2.0;
-        ui.text(&time, rect(x, a.y - 1.0, w + 2.0, a.h), 13.5, 700, c.text);
-        ui.text(&day, rect(x + w + 9.0, a.y - 1.0, more + 4.0, a.h), 12.5, 400, c.dim);
+        let (w, more) = (ui.p.measure(&time, 13.5 * k, 700), ui.p.measure(&day, 12.5 * k, 400));
+        let x = (a.w - w - 9.0 * k - more) / 2.0;
+        ui.text(&time, rect(x, a.y - 1.0, w + 2.0, a.h), 13.5 * k, 700, c.text);
+        ui.text(&day, rect(x + w + 9.0 * k, a.y - 1.0, more + 4.0, a.h), 12.5 * k, 400, c.dim);
     } else {
-        ui.center(&time, rect(a.x, a.y - 1.0, a.w, a.h), 13.5, 700, if st.timer.is_some() { ORANGE } else { c.text });
+        ui.center(&time, rect(a.x, a.y - 1.0, a.w, a.h), 13.5 * k, 700, if st.timer.is_some() { ORANGE } else { c.text });
     }
-    let left = rect(12.0, a.y + 6.0, 20.0, 20.0);
+    let s = (20.0 * k).min(a.h - 6.0);
+    let left = rect(12.0 * k, a.y + (a.h - s) / 2.0, s, s);
     if music(st) {
         match &st.cover {
-            Some(k) => ui.p.image(&k.1, left, 5.0, 1.0),
-            None => ui.p.icon(g::MUSIC, left, 14.0, c.text),
+            Some(k) => ui.p.image(&k.1, left, s / 4.0, 1.0),
+            None => ui.p.icon(g::MUSIC, left, 14.0 * k, c.text),
         }
-        ui.out.wave = Some((rect(a.w - 35.0, a.y + 9.0, 22.0, 14.0), super::bar::music_color(st)));
+        ui.out.wave = Some((rect(a.w - 13.0 * k - 22.0, a.y + (a.h - 14.0 * k) / 2.0, 22.0, 14.0 * k), super::bar::music_color(st)));
     } else if st.timer.is_some() {
-        ui.p.icon(g::TIMER, left, 14.0, ORANGE);
+        ui.p.icon(g::TIMER, left, 14.0 * k, ORANGE);
     }
     let s = ui.spot(rect(0.0, 0.0, a.w, a.bottom()), tr("Open"), 0.0, Act::NookOpen);
     s.glow = None;

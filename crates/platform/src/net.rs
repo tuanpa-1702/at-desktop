@@ -25,7 +25,15 @@ pub struct Wifi {
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Bluetooth {
+    /// What Windows calls the thing as a whole, with all of its services.
+    pub container: u128,
     pub name: String,
+    /// It plays or records sound. Only of those Windows lets programs join and leave.
+    pub audio: bool,
+    /// It is on its way to be connected, or not to be.
+    pub going: Option<bool>,
+    /// It did not work the last time.
+    pub failed: bool,
     pub connected: bool,
     pub battery: Option<u8>,
 }
@@ -61,6 +69,10 @@ pub enum Cmd {
     Devices,
     WifiPower(bool),
     BluetoothPower(bool),
+    /// Connect a paired device, or let it go.
+    Link(u128, bool),
+    /// See whether that has worked; so many looks are left.
+    Linked(u128, bool, u8),
     Connect(String, Option<String>),
     /// See whether joining this network has worked; so many looks are left, and whether to forget on failure.
     Check(String, u8, bool),
@@ -288,17 +300,72 @@ fn profile_for(ssid: &str, password: &str, auth: DOT11_AUTH_ALGORITHM, cipher: D
     Some(format!("<?xml version=\"1.0\"?><WLANProfile xmlns=\"http://www.microsoft.com/networking/WLAN/profile/v1\"><name>{s}</name><SSIDConfig><SSID><name>{s}</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>{mode}</connectionMode><MSM><security><authEncryption><authentication>{auth_name}</authentication><encryption>{enc_name}</encryption><useOneX>false</useOneX></authEncryption>{key}</security></MSM></WLANProfile>"))
 }
 
+/// The Bluetooth devices among the sound devices, connected or not, each with the way to its driver.
+fn sounding() -> Vec<(u128, windows::Win32::Media::Audio::IMMDevice)> {
+    use windows::Win32::Media::Audio::*;
+    use windows::Win32::System::Com::*;
+    // DEVPKEY_Device_ContainerId
+    const CONTAINER: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x8c7ed206_3f8a_4827_b3ab_ae9e1faefc6c), pid: 2 };
+    let list = || -> Result<Vec<_>> {
+        unsafe {
+            let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let c = e.EnumAudioEndpoints(eAll, DEVICE_STATE(DEVICE_STATE_ACTIVE.0 | DEVICE_STATE_UNPLUGGED.0))?;
+            let mut out = vec![];
+            for i in 0..c.GetCount()? {
+                let d = c.Item(i)?;
+                let Ok(v) = d.OpenPropertyStore(STGM_READ).and_then(|p| p.GetValue(&CONTAINER)) else { continue };
+                let v = &v.Anonymous.Anonymous;
+                if v.vt == windows::Win32::System::Variant::VT_CLSID && !v.Anonymous.puuid.is_null() {
+                    out.push(((*v.Anonymous.puuid).to_u128(), d));
+                }
+            }
+            Ok(out)
+        }
+    };
+    list().unwrap_or_default()
+}
+/// Behind a sound device is the one of its driver, and that one takes orders.
+fn driver(d: &windows::Win32::Media::Audio::IMMDevice) -> Result<windows::Win32::Media::KernelStreaming::IKsControl> {
+    use windows::Win32::Media::Audio::*;
+    use windows::Win32::System::Com::*;
+    unsafe {
+        let to = d.Activate::<IDeviceTopology>(CLSCTX_ALL, None)?.GetConnector(0)?.GetConnectedTo()?;
+        let id = crate::util::take(to.cast::<IPart>()?.GetTopologyObject()?.GetDeviceId()?);
+        let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        e.GetDevice(&HSTRING::from(id))?.Activate(CLSCTX_ALL, None)
+    }
+}
+/// Tell the drivers of a device to connect it, or to let it go. This is what the sound settings of Windows do.
+fn link(container: u128, on: bool) -> bool {
+    use windows::Win32::Media::Audio::*;
+    use windows::Win32::Media::KernelStreaming::*;
+    const BLUETOOTH_AUDIO: GUID = GUID::from_u128(0x7fa06c40_b8f6_4c7e_8556_e8c33a12e54d);
+    const GET: u32 = 1;
+    let ask = |d: &IMMDevice| -> Result<()> {
+        unsafe {
+            let c = driver(d)?;
+            let p = KSIDENTIFIER { Anonymous: KSIDENTIFIER_0 { Anonymous: KSIDENTIFIER_0_0 { Set: BLUETOOTH_AUDIO, Id: !on as u32, Flags: GET } } };
+            let mut n = 0;
+            c.KsProperty(&p, size_of::<KSIDENTIFIER>() as u32, std::ptr::null_mut(), 0, &mut n)
+        }
+    };
+    // Music and calls are two of them.
+    sounding().iter().filter(|d| d.0 == container).fold(false, |any, d| ask(&d.1).is_ok() || any)
+}
+
 fn paired() -> Vec<Bluetooth> {
+    const CONTAINER: &HSTRING = h!("System.Devices.Aep.ContainerId");
     const CONNECTED: &HSTRING = h!("System.Devices.Aep.IsConnected");
     const BATTERY: &HSTRING = h!("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2");
     let ask = |selector: Result<HSTRING>| -> Result<Vec<Bluetooth>> {
-        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone()].into();
+        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone(), CONTAINER.clone()].into();
         let all = DeviceInformation::FindAllAsyncAqsFilterAndAdditionalProperties(&selector?, &props)?.join()?;
         Ok(all
             .into_iter()
             .filter_map(|d| {
                 let on = d.Properties().ok()?.Lookup(CONNECTED).ok().and_then(|v| v.cast::<windows::Foundation::IReference<bool>>().ok()?.Value().ok()).unwrap_or(false);
-                Some(Bluetooth { name: d.Name().ok()?.to_string(), connected: on, battery: None })
+                let container = d.Properties().ok()?.Lookup(CONTAINER).ok().and_then(|v| v.cast::<windows::Foundation::IReference<GUID>>().ok()?.Value().ok()).map_or(0, |g| g.to_u128());
+                Some(Bluetooth { container, name: d.Name().ok()?.to_string(), connected: on, ..Default::default() })
             })
             .collect())
     };
@@ -327,6 +394,10 @@ fn paired() -> Vec<Bluetooth> {
                 d.battery = Some(v.min(100));
             }
         }
+    }
+    let sound = sounding();
+    for d in &mut out {
+        d.audio = d.container != 0 && sound.iter().any(|s| s.0 == d.container);
     }
     out.retain(|d| !d.name.is_empty());
     out.sort_by_key(|d| (!d.connected, d.name.to_lowercase()));
@@ -361,10 +432,13 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         let mut net = Net::default();
         let mut pending: Option<Scan> = None;
         let mut last = None;
+        // What is on its way, and what did not get there.
+        let (mut going, mut missed): (Vec<(u128, bool)>, Option<u128>) = (vec![], None);
         let mut cmd = Cmd::Refresh;
         loop {
             let scan = matches!(cmd, Cmd::Scan);
-            let devices = matches!(cmd, Cmd::Devices);
+            let mut devices = matches!(cmd, Cmd::Devices | Cmd::Linked(..));
+            let mut looked = None;
             match cmd {
                 Cmd::Scanned(until) => {
                     // An answer can arrive just after its timeout, even during another scan.
@@ -373,7 +447,24 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                     }
                 }
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
-                Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
+                Cmd::BluetoothPower(on) => {
+                    power(RadioKind::Bluetooth, on);
+                    going.clear();
+                }
+                Cmd::Link(id, on) => {
+                    missed = missed.filter(|m| *m != id);
+                    going.retain(|g| g.0 != id);
+                    going.push((id, on));
+                    // A device that is away takes seconds to be missed. Nobody else should wait for that.
+                    let own = own.clone();
+                    crate::util::thread("bluetooth", move || {
+                        let left = if link(id, on) { 9 } else { 0 };
+                        std::thread::sleep(Duration::from_millis(600));
+                        let _ = own.send(Cmd::Linked(id, on, left));
+                    });
+                    devices = !net.devices.is_empty();
+                }
+                Cmd::Linked(id, on, left) => looked = Some((id, on, left)),
                 Cmd::Connect(ssid, pw) => {
                     net.failed = None;
                     match Wlan::open().and_then(|w| w.connect(&ssid, pw.as_deref())) {
@@ -423,6 +514,19 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             net.scanning = pending.is_some();
             if devices {
                 net.devices = if net.bluetooth == Some(true) { paired() } else { vec![] };
+                if let Some((id, on, left)) = looked.filter(|l| going.contains(&(l.0, l.1))) {
+                    let there = net.devices.iter().any(|d| d.container == id && d.connected == on);
+                    if !there && left > 0 {
+                        later(&own, 1000, Cmd::Linked(id, on, left - 1));
+                    } else {
+                        going.retain(|g| g.0 != id);
+                        missed = (!there).then_some(id).or(missed);
+                    }
+                }
+                for d in &mut net.devices {
+                    d.going = going.iter().find(|g| g.0 == d.container).map(|g| g.1);
+                    d.failed = missed == Some(d.container) && !d.connected;
+                }
             }
             if last.as_ref() != Some(&net) {
                 last = Some(net.clone());
@@ -470,6 +574,24 @@ mod tests {
         assert!(matches!(Scan::next(&rx, Some(Instant::now() + Duration::from_secs(4))), Some(Cmd::Disconnect)));
         let until = Instant::now();
         assert!(matches!(Scan::next(&rx, Some(until)), Some(Cmd::Scanned(t)) if t == until));
+    }
+    /// Asks nobody to come or go: it only looks whether somebody would listen.
+    #[test]
+    #[ignore = "needs paired headphones or speakers"]
+    fn sound_devices_can_be_called() {
+        crate::util::thread("test", || {});
+        unsafe {
+            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+        }
+        let all = sounding();
+        let mut any = 0;
+        for d in paired() {
+            let ways: Vec<_> = all.iter().filter(|s| s.0 == d.container && d.container != 0).map(|s| driver(&s.1).is_ok()).collect();
+            println!("audio {} connected {} drivers {ways:?}", d.audio, d.connected);
+            assert_eq!(d.audio, !ways.is_empty());
+            any += ways.iter().filter(|w| **w).count();
+        }
+        assert!(any > 0);
     }
     #[test]
     fn open_profile() {

@@ -47,6 +47,8 @@ pub enum What {
     Welcome(u8),
     /// The black island at the top edge: at rest, or open on a page.
     Notch(Option<Nook>),
+    /// The status bar at the top edge.
+    Band,
 }
 
 /// The pages of the notch, in order.
@@ -175,6 +177,7 @@ pub enum Slide {
     App(String),
     Seek,
     Tint,
+    BandTint,
     IconSize,
     Wave,
     Corner(Corner),
@@ -187,6 +190,7 @@ pub enum Slide {
 pub enum Session {
     Lock,
     Sleep,
+    Hibernate,
     SignOut,
     Restart,
     ShutDown,
@@ -264,6 +268,8 @@ pub enum Act {
     Wifi(bool),
     RefreshWifi,
     Bluetooth(bool),
+    /// Connect a paired device, or let it go.
+    Link(u128, bool),
     Connect(String, bool),
     Disconnect,
     Output(String),
@@ -291,6 +297,8 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+    /// The next keyboard for the program in front.
+    Keyboard,
     // On the notch.
     NookOpen,
     Nook(Nook),
@@ -442,6 +450,8 @@ pub struct State {
     pub owner: HashMap<isize, String>,
     pub names: HashMap<String, String>,
     pub active: isize,
+    /// The language of its keyboard.
+    pub keyboard: String,
     pub attention: smooth_core::calls::Calls,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
@@ -450,6 +460,10 @@ pub struct State {
     pub shortcuts: Vec<smooth_core::tasks::Shortcut>,
     pub icons: RefCell<HashMap<String, Option<Rc<Bitmap>>>>,
     pub wanted: RefCell<HashSet<String>>,
+    /// The pictures asked for since somebody looked: what is being painted shows them.
+    pub asked: RefCell<HashSet<String>>,
+    /// Those that have come or changed. Only what shows them has to be painted again.
+    pub arrived: HashSet<String>,
 
     pub track: Option<os::media::Track>,
     pub players: Vec<os::media::Player>,
@@ -522,6 +536,8 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// Windows lets this computer hibernate.
+    pub hibernates: bool,
     /// This is the installed copy.
     pub installed: bool,
 
@@ -555,6 +571,7 @@ impl State {
             owner: Default::default(),
             names: Default::default(),
             active: 0,
+            keyboard: String::new(),
             attention: Default::default(),
             agents: None,
             tasks: vec![],
@@ -563,6 +580,8 @@ impl State {
             shortcuts: vec![],
             icons: Default::default(),
             wanted: Default::default(),
+            asked: Default::default(),
+            arrived: Default::default(),
             track: None,
             players: vec![],
             cover: None,
@@ -622,6 +641,7 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            hibernates: false,
             installed: false,
             nook: Nook::Home,
             nook_open: false,
@@ -661,6 +681,9 @@ impl State {
     }
     /// The picture for an app or file, or nothing yet; a missing one is asked for.
     pub fn icon(&self, key: &str) -> Option<Rc<Bitmap>> {
+        if !self.asked.borrow().contains(key) {
+            self.asked.borrow_mut().insert(key.to_string());
+        }
         let icons = self.icons.borrow();
         match icons.get(key) {
             Some(i) => i.clone(),

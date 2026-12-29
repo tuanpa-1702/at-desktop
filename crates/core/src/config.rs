@@ -73,6 +73,19 @@ choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
+choice!(
+    /// How high the status bar is, and with it everything on it.
+    BandSize { Normal, Small, Large }
+);
+impl BandSize {
+    pub fn height(self) -> f32 {
+        match self {
+            BandSize::Small => 22.0,
+            BandSize::Normal => 26.0,
+            BandSize::Large => 32.0,
+        }
+    }
+}
 choice!(Size { Normal, Small, Large, Larger });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
@@ -315,6 +328,8 @@ impl Corners {
 #[serde(default)]
 pub struct Bar {
     pub edge: Edge,
+    /// How high the bar is, with everything on it. The status bar at the top has a size of its own.
+    pub size: Size,
     pub order: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
@@ -326,6 +341,13 @@ pub struct Bar {
     /// Beside a dock: the pill while it has nothing to tell, and the clock with the status.
     pub greeting: bool,
     pub status: bool,
+    /// The status in a bar of its own at the top, as on a Mac. Below there are only the apps.
+    pub band: bool,
+    pub band_size: BandSize,
+    /// Like the tint of the other glass, 0.3-0.95.
+    pub band_tint: f32,
+    /// What is left out of it, by the names in `BAND`.
+    pub band_hidden: Vec<String>,
     /// How much of a full bar each part takes, 0-1, once a line was moved.
     pub shares: BTreeMap<Island, f32>,
     /// The same on the other screens, which show fewer apps.
@@ -371,9 +393,25 @@ impl Bar {
 }
 
 impl Bar {
+    pub const BAND: [&'static str; 8] = ["title", "weather", "keyboard", "sound", "battery", "network", "search", "date"];
+    pub const BAND_TINT: f32 = 0.8;
+    /// Is there a status bar at the top? A bar up there itself leaves no room for one.
+    pub fn banded(&self) -> bool {
+        self.band && self.edge == Edge::Bottom
+    }
+    pub fn on_band(&self, what: &str) -> bool {
+        !self.band_hidden.iter().any(|h| h == what)
+    }
+    /// The shape of the bar, whatever is chosen for the time without a status bar.
+    pub fn full(&self) -> bool {
+        self.full_width && !self.banded()
+    }
+    pub fn docked(&self) -> bool {
+        self.dock || self.banded()
+    }
     /// A full bar has no islands that could grow.
     pub fn floats(&self) -> bool {
-        self.floating_panels || self.full_width || self.dock
+        self.floating_panels || self.full() || self.docked()
     }
     pub fn shares_on(&self, main: bool) -> &BTreeMap<Island, f32> {
         if main {
@@ -519,6 +557,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
+            size: Size::Normal,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
@@ -526,6 +565,10 @@ impl Default for Bar {
             dock: false,
             greeting: true,
             status: true,
+            band: false,
+            band_size: BandSize::Normal,
+            band_tint: Bar::BAND_TINT,
+            band_hidden: vec![],
             shares: BTreeMap::new(),
             side_shares: BTreeMap::new(),
             floating_panels: false,
@@ -651,6 +694,7 @@ impl Config {
             }
         }
         self.bar.dock &= !self.bar.full_width;
+        self.bar.band_tint = if self.bar.band_tint.is_finite() { self.bar.band_tint.clamp(0.3, 0.95) } else { Bar::BAND_TINT };
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         self.bar.wave = if self.bar.wave.is_finite() { self.bar.wave.clamp(Bar::WAVE_MIN, Bar::WAVE_MAX).round() } else { Bar::WAVE };
@@ -794,6 +838,19 @@ mod tests {
         assert!(!Config::parse("[bar]\nfull_width = true\ndock = true\n").bar.dock && Config::parse("[bar]\ndock = true\n").bar.floats());
         c.bar.set_shares(false, [(Island::ShowDesktop, 0.25)]);
         assert!(c.bar.shares_on(false).len() == 1 && !c.bar.shares_on(true).contains_key(&Island::ShowDesktop));
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn a_status_bar_makes_the_bar_a_dock_and_forgets_nothing() {
+        let shape = |s: &str| {
+            let b = Config::parse(&format!("[bar]\nfull_width = true\n{s}\n")).bar;
+            (b.banded(), b.full(), b.docked(), b.full_width)
+        };
+        assert_eq!(shape(""), (false, true, false, true));
+        assert_eq!(shape("band = true"), (true, false, true, true));
+        assert_eq!(shape("band = true\nedge = \"top\""), (false, true, false, true), "no room for it");
+        let c = Config::parse("[bar]\nband = true\nband_tint = 7.0\nband_hidden = [\"weather\"]\n");
+        assert!(c.bar.band_tint == 0.95 && !c.bar.on_band("weather") && c.bar.on_band("date") && c.bar.floats());
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
     #[test]

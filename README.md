@@ -1,16 +1,39 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="The AT Desktop icon"></p>
 <h1 align="center">AT Desktop</h1>
 <p align="center"><b>English</b> | <a href="README.vi.md">Tiếng Việt</a></p>
-<p align="center">A light replacement for the Windows 11 taskbar, and Touch: an island at the top edge with your day in it.<br>One file, about 40 MB of memory.</p>
+<p align="center">A status bar with a notch or a Dynamic Island, a dock, and Touch: an island with your day in it.<br>A light replacement for the Windows 11 taskbar. One file, about 40 MB of memory.</p>
 <p align="center"><a href="https://github.com/tuanpa-1702/at-desktop/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md">What is new</a></p>
 
-![Touch, open on its first page](docs/images/touch-home.png)
+![The whole screen: the status bar, Touch open in the middle of it, and the dock](docs/images/screen-touch.png)
+
+## At a glance
+
+| The status bar and a full window | Control Center |
+|---|---|
+| ![A browser under the status bar, with all of its tabs in view](docs/images/screen-window.png) | ![Control Center below the status bar](docs/images/screen-quick.png) |
+| **Start** | **A notification beside the dock** |
+| ![Start, opened from the status bar](docs/images/screen-start.png) | ![The dock makes room for a notification](docs/images/screen-notice.png) |
+
+## The status bar
+
+New in 2.8.0. *Settings → Bar → Status bar* puts a bar at the top, as on a Mac, and leaves only the apps below. Windows that fill the screen begin under it, so nothing covers their tabs.
+
+![The status bar from up close, with a notch and with a Dynamic Island](docs/images/status-bar.png)
+
+- **Left:** Start, the app in front and the title of its window. A click on the name opens the menu of the app.
+- **Middle:** Touch, as a notch or a Dynamic Island.
+- **Right:** weather, keyboard language, sound, battery, network, search, Control Center and the date. Each opens what belongs to it. The wheel changes the volume.
+- **Yours to arrange:** three sizes, its own opacity, a switch for every item. It hides for videos and games in full screen.
+
+Without it Touch hangs from the edge by itself, and the bar below has the shape you like:
 
 ![The bar across the whole screen](docs/images/taskbar.png)
 
 ## Touch
 
-At rest it shows the time, what plays or the timer. Point at it and it opens on its first page; move away and it closes. Choose a page from the row of tabs, or turn them with the wheel or two fingers on the touchpad, and switch off those you do not need. It is a notch in the edge, or a pill below it as on an iPhone.
+At rest it shows the time, what plays or the timer. Point at it and it opens on its first page; move away and it closes. Choose a page from the row of tabs, or turn them with the wheel or two fingers on the touchpad, and switch off those you do not need. It is a notch in the edge, or a pill as on an iPhone.
+
+![Touch, open on its first page](docs/images/touch-home.png)
 
 ![Touch as a Dynamic Island](docs/images/touch-island.png)
 
@@ -47,9 +70,10 @@ There are pages for to-dos, files, assistants and pictures for the desktop as we
 - **Three shapes:** one bar from edge to edge, whose parts can be resized by dragging the lines between them; a dock with the apps in the middle, as on a Mac; or islands side by side.
 - **Even icons:** every app sits in a rounded square of the same size, as on a Mac.
 - **Wave:** apps rise as the pointer passes over them, as high as you like.
-- **Notifications** run through the pill in one line, and Windows can keep its own banners to itself.
+- **Notifications** run by in one line, beside the dock or in the pill, and Windows can keep its own banners to itself.
 - **Red frame** around an app that wants you. It goes when the app stops calling, or with a right click → *Mark as read*.
 - **Several screens:** another screen shows the apps that are open on it, with weather, network, sound, battery and clock.
+- **Bluetooth:** connect and disconnect headphones and speakers without the settings of Windows.
 - **Start and search**, Alt+Tab, quick settings, calendar, to-dos, timers and what you copied.
 - **16 languages**, light and dark.
 
@@ -58,6 +82,8 @@ There are pages for to-dos, files, assistants and pictures for the desktop as we
 | ![Start above the bar](docs/images/start.png) | ![Quick settings with network, Bluetooth, sound, brightness and volume](docs/images/quick.png) |
 | **Appearance** | **Touch** |
 | ![The appearance page of the settings](docs/images/settings.png) | ![The Touch page of the settings](docs/images/settings-touch.png) |
+
+![Bluetooth devices with buttons, and the power menu](docs/images/bluetooth-power.png)
 
 ## Getting it
 
@@ -79,6 +105,8 @@ Needs Windows 11 on x64. It has run on build 26300.
 
 | | |
 |---|---|
+| The status bar at the top, its size and what is on it | *Settings → Bar → Status bar* |
+| How high the taskbar is | *Settings → Bar → Size of the taskbar* |
 | Everything about Touch | *Settings → Touch* |
 | A notch or a Dynamic Island | *Settings → Touch → Shape* |
 | How much of the wallpaper shows through Touch | *Settings → Touch → Opacity* |
@@ -118,7 +146,7 @@ Get [Rust](https://rustup.rs) and the Visual Studio C++ build tools, or the `x86
 cargo build --release -p smooth-shell
 ```
 
-The program is then `target\release\ATDesktop.exe`. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside. The pictures of Touch and the settings here were drawn by the program itself, with made-up data: `ATDesktop.exe --render notch-home out.png`.
+The program is then `target\release\ATDesktop.exe`. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside. The pictures here were drawn by the program itself, with made-up data: `ATDesktop.exe --render screen-touch out.png wall=picture.png`.
 
 ## Origin and licence
 

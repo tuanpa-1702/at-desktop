@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Rest, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{self, Memory, News, Version};
@@ -556,7 +556,7 @@ impl App {
         if !eyes {
             self.cancel(Tick::Eyes);
             self.st.eyes = None;
-        } else if !self.waiting(Tick::Eyes) {
+        } else if !self.waiting(Tick::Eyes) || self.st.eyes.is_none() && self.st.cfg.notch.rest == Rest::Eyes {
             self.next_glance();
         }
         // The second hand: a running timer, or a song that is being looked at.

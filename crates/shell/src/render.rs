@@ -163,6 +163,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "switcher" => What::Switcher,
         "notch" => What::Notch(None),
+        "notch-clock" => {
+            st.track = None;
+            What::Notch(None)
+        }
         "notch-island" => {
             st.cfg.notch.shape = smooth_core::config::TouchShape::Island;
             What::Notch(None)

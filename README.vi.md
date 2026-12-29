@@ -86,7 +86,7 @@ Cần Windows 11 bản x64. Đã chạy trên bản dựng 26300.
 | Hiện nhạc trên taskbar hay chỉ trên Touch | *Settings → Bar → Music on the bar* |
 | Tự nhập lượng nước và mục tiêu ngày | *Settings → Touch → Water* |
 | Đổ bóng dưới các bảng và taskbar | *Settings → Appearance → Shadows* |
-| Đôi mắt trên Touch | *Settings → Touch → Eyes* |
+| Đồng hồ, đôi mắt hoặc cả hai trên Touch | *Settings → Touch → Eyes* |
 | Lời chào khi mở khóa | *Settings → Touch → Hello* |
 | Ẩn/hiện từng trang của Touch | *Settings → Touch → Pages on Touch* |
 | Dải liền, Dock hoặc đảo rời | *Settings → Bar → Shape of the bar* |

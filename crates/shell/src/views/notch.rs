@@ -7,7 +7,7 @@ use crate::ui::*;
 use smooth_compose::Align;
 use smooth_core::color::{rgb, Color, Palette};
 use smooth_compose::ink::{Face, Line, RAGE};
-use smooth_core::config::{Config, EyeInk, EyeShape, EyeSize, HelloInk, HelloPace, Notch, TouchShape};
+use smooth_core::config::{Config, EyeInk, EyeShape, EyeSize, HelloInk, HelloPace, Notch, Rest, TouchShape};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{capital, tr, weekday_short};
@@ -203,7 +203,7 @@ pub fn watches(st: &State) -> bool {
 /// Nothing but the time could be seen.
 pub fn idle(st: &State) -> bool {
     let n = &st.cfg.notch;
-    n.on && n.eyes && !st.nook_open && !st.greets() && !music(st) && st.timer.is_none()
+    n.on && n.rest != Rest::Clock && !st.nook_open && !st.greets() && !music(st) && st.timer.is_none()
 }
 
 pub fn music(st: &State) -> bool {
@@ -631,7 +631,8 @@ mod tests {
         st.nook_open = true;
         assert!(!watches(&st));
         st.nook_open = false;
-        st.cfg.notch.eyes = false;
+        st.cfg.notch.rest = Rest::Clock;
+        assert!(!watches(&st));
         assert_eq!(size(&st, None).0, 128.0);
         // It is large for the word, and as before when that is over.
         st.hello = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));

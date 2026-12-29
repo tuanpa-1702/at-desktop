@@ -86,7 +86,7 @@ Needs Windows 11 on x64. It has run on build 26300.
 | Music on the bar, or only on Touch | *Settings → Bar → Music on the bar* |
 | Your own glass and goal for water | *Settings → Touch → Water* |
 | Shadows below panels and the bar | *Settings → Appearance → Shadows* |
-| The eyes on Touch | *Settings → Touch → Eyes* |
+| The clock, the eyes or both on Touch | *Settings → Touch → Eyes* |
 | What Touch says after unlocking | *Settings → Touch → Hello* |
 | Which pages Touch has | *Settings → Touch → Pages on Touch* |
 | Full width, dock or islands | *Settings → Bar → Shape of the bar* |

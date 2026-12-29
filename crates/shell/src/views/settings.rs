@@ -348,17 +348,21 @@ fn rows(l: &mut List, p: Page) {
             l.pick(tr("The first page shows"), "", picks!(n.work, notch.work; tr("Daily") => false, tr("Work") => true));
             l.toggle(tr("Music on the bar"), tr("Touch shows what plays either way"), cfg.bar.music, |c| c.bar.music ^= true);
             l.section(tr("Eyes"));
-            l.toggle(tr("Eyes instead of the clock"), tr("They come now and then while nothing plays"), n.eyes, |c| c.notch.eyes ^= true);
-            if n.eyes {
+            l.pick(tr("Touch shows at rest"), tr("While nothing plays; both take turns"), picks!(n.rest, notch.rest; tr("Clock") => Rest::Clock, tr("Eyes") => Rest::Eyes, tr("Both") => Rest::Both));
+            if n.rest != Rest::Clock {
                 l.pick(tr("Shape"), "", picks!(n.eye_look, notch.eye_look; tr("Angry") => EyeShape::Angry, tr("Round") => EyeShape::Round, tr("Tall") => EyeShape::Tall, tr("Dots") => EyeShape::Dots));
                 l.pick(tr("Size"), "", picks!(n.eye_size, notch.eye_size; tr("Normal") => EyeSize::Normal, tr("Large") => EyeSize::Large, tr("Huge") => EyeSize::Huge));
                 l.pick(tr("Colour"), "", picks!(n.eye_ink, notch.eye_ink; tr("White") => EyeInk::White, tr("Red") => EyeInk::Red, tr("Accent") => EyeInk::Accent));
-                l.pick(tr("How often they come"), "", picks!(n.eye_pace, notch.eye_pace; tr("Calm") => EyePace::Calm, tr("Normal") => EyePace::Normal, tr("Lively") => EyePace::Lively));
-                l.pick(tr("How long they stay"), "", picks!(n.eye_stay, notch.eye_stay; tr("Short") => EyeStay::Short, tr("Normal") => EyeStay::Normal, tr("Long") => EyeStay::Long));
+                if n.rest == Rest::Both {
+                    l.pick(tr("How often they come"), "", picks!(n.eye_pace, notch.eye_pace; tr("Calm") => EyePace::Calm, tr("Normal") => EyePace::Normal, tr("Lively") => EyePace::Lively));
+                    l.pick(tr("How long they stay"), "", picks!(n.eye_stay, notch.eye_stay; tr("Short") => EyeStay::Short, tr("Normal") => EyeStay::Normal, tr("Long") => EyeStay::Long));
+                }
                 l.toggle(tr("They follow the pointer"), tr("While it rests they blink and look around"), n.eye_follow, |c| c.notch.eye_follow ^= true);
                 l.toggle(tr("They turn their head"), "", n.eye_turn, |c| c.notch.eye_turn ^= true);
                 l.toggle(tr("They turn red"), tr("Narrowed for a moment, unless they stay only shortly"), n.eye_rage, |c| c.notch.eye_rage ^= true);
-                l.button(tr("Try it out"), "", tr("Show it now"), Act::Eyes);
+                if n.rest == Rest::Both {
+                    l.button(tr("Try it out"), "", tr("Show it now"), Act::Eyes);
+                }
             }
             l.section(tr("Hello"));
             l.toggle(tr("Hello after unlocking"), tr("It writes itself, as on a Mac"), n.hello, |c| c.notch.hello ^= true);

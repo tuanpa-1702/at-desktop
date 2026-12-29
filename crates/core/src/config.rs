@@ -57,6 +57,10 @@ choice!(
     /// How Touch sits at the top: a part of the edge, or a pill below it.
     TouchShape { Notch, Island }
 );
+choice!(
+    /// What Touch shows while nothing else is there.
+    Rest { Both, Clock, Eyes }
+);
 choice!(EyeSize { Large, Normal, Huge });
 choice!(EyeInk { White, Red, Accent });
 choice!(EyeStay { Normal, Short, Long });
@@ -197,8 +201,8 @@ pub struct Notch {
     pub date: bool,
     /// The pages left out, by their names in small letters.
     pub hidden: Vec<String>,
-    /// Eyes that take the place of the clock now and then, while nothing else is there.
-    pub eyes: bool,
+    /// The clock, eyes, or the two in turns, while nothing else is there.
+    pub rest: Rest,
     pub eye_look: EyeShape,
     pub eye_size: EyeSize,
     pub eye_ink: EyeInk,
@@ -231,7 +235,7 @@ impl Notch {
 }
 impl Default for Notch {
     fn default() -> Self {
-        Self { on: true, hover: true, at: 0.5, shape: TouchShape::Notch, glassy: 0.72, date: false, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![], eyes: true, eye_look: EyeShape::Angry, eye_size: EyeSize::Large, eye_ink: EyeInk::White, eye_pace: EyePace::Normal, eye_stay: EyeStay::Normal, eye_rage: true, eye_follow: true, eye_turn: true, hello: true, hello_text: Notch::HELLO.into(), hello_ink: HelloInk::White, hello_pace: HelloPace::Normal, hello_size: 1.0 }
+        Self { on: true, hover: true, at: 0.5, shape: TouchShape::Notch, glassy: 0.72, date: false, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![], rest: Rest::Both, eye_look: EyeShape::Angry, eye_size: EyeSize::Large, eye_ink: EyeInk::White, eye_pace: EyePace::Normal, eye_stay: EyeStay::Normal, eye_rage: true, eye_follow: true, eye_turn: true, hello: true, hello_text: Notch::HELLO.into(), hello_ink: HelloInk::White, hello_pace: HelloPace::Normal, hello_size: 1.0 }
     }
 }
 
@@ -622,6 +626,11 @@ impl Config {
             ai: section(&t, "ai"),
             notch: section(&t, "notch"),
         };
+        // Until 2.6.1 the eyes could only be switched off.
+        let old = t.get("notch").and_then(toml::Value::as_table);
+        if old.is_some_and(|n| !n.contains_key("rest") && n.get("eyes").and_then(toml::Value::as_bool) == Some(false)) {
+            c.notch.rest = Rest::Clock;
+        }
         c.repair();
         c
     }
@@ -796,6 +805,14 @@ mod tests {
         let c = Config::parse("[notch]\nhello_text = \"  \"\neye_look = \"dots\"\nhello_size = 9.0\neye_pace = \"frantic\"\nhello_ink = \"rainbow\"\n").notch;
         assert_eq!((c.hello_text.as_str(), c.eye_look, c.eye_pace, c.hello_ink, c.hello_size), ("hello", EyeShape::Dots, EyePace::Normal, HelloInk::Rainbow, Notch::HELLO_MAX));
         assert_eq!(Config::parse(&format!("[notch]\nhello_text = \"{}\"\n", "ấ".repeat(60))).notch.hello_text.chars().count(), 24);
+    }
+    #[test]
+    fn eyes_that_were_off_stay_off() {
+        let rest = |s: &str| Config::parse(&format!("[notch]\n{s}\n")).notch.rest;
+        assert_eq!([rest("eyes = false"), rest("eyes = true"), rest("rest = \"eyes\""), rest("eyes = false\nrest = \"both\"")], [Rest::Clock, Rest::Both, Rest::Eyes, Rest::Both]);
+        let mut c = Config::default();
+        c.notch.rest = Rest::Eyes;
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
     #[test]
     fn values_are_clamped() {

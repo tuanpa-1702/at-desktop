@@ -7,7 +7,7 @@ use crate::overlay::Slot;
 use crate::state::*;
 use crate::views::topic;
 use crate::win;
-use smooth_core::config::Edge;
+use smooth_core::config::{Edge, Rest};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::stash::Sort;
@@ -23,6 +23,8 @@ const OUT: u64 = 420;
 const TURNED: u64 = 1700;
 /// How often the eyes look for the pointer: about as often as a screen shows something new.
 const GAZE: u64 = 10;
+/// And how often while it rests.
+const DOZE: u64 = 30;
 /// How long they keep looking at a pointer that has stopped.
 const RESTS: Duration = Duration::from_millis(900);
 const THIRSTY: Duration = Duration::from_secs(60 * 60);
@@ -168,7 +170,7 @@ impl App {
     }
     /// The eyes come instead of the clock, or go. Between that nothing runs.
     pub fn glance(&mut self) {
-        if self.st.eyes.take().is_some() {
+        if self.st.eyes.take().is_some() && self.st.cfg.notch.rest != Rest::Eyes {
             self.next_glance();
         } else {
             self.show_eyes();
@@ -182,6 +184,7 @@ impl App {
         let dice = std::collections::hash_map::RandomState::new().build_hasher().finish();
         let n = &self.st.cfg.notch;
         let long = match n.eye_stay {
+            _ if n.rest == Rest::Eyes => 2,
             EyeStay::Short => 0,
             EyeStay::Normal => 1,
             EyeStay::Long => 2,
@@ -212,13 +215,15 @@ impl App {
                 let _ = s.look_at(to, self.motion);
             }
         }
-        self.after(Tick::Gaze, GAZE);
+        self.after(Tick::Gaze, if self.gazed.1.is_some() { GAZE } else { DOZE });
     }
+    /// How long the clock is there. Alone, the eyes do not wait for it.
     pub fn next_glance(&mut self) {
         use smooth_core::config::EyePace;
         self.later(
             Tick::Eyes,
             match self.st.cfg.notch.eye_pace {
+                _ if self.st.cfg.notch.rest == Rest::Eyes => 0,
                 EyePace::Calm => 30_000,
                 EyePace::Normal => 10_000,
                 EyePace::Lively => 5_000,

@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.7.0
+
+### New
+
+- Choose what Touch shows while nothing plays: the clock, the eyes, or both in turns. It is under *Settings → Touch → Eyes*.
+
 ## 2.6.1
 
 ### New

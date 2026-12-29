@@ -570,6 +570,12 @@ impl Overlay {
         self.nook.is_some() && !self.kept_off
     }
 
+    /// The eyes on the notch look at a point of the desktop, or at nothing in particular.
+    pub fn look_at(&self, to: Option<(i32, i32)>, motion: Motion) -> Result<()> {
+        let Some(s) = self.nook.as_ref().filter(|_| self.hangs()) else { return Ok(()) };
+        s.page.look_at(to.map(|(x, y)| ((x - self.m.x) as f32 / self.scale - s.rect.x, (y - self.m.y) as f32 / self.scale - s.rect.y)), motion)
+    }
+
     /// The parts of a full bar have no glass of their own. A notification is taller than the bar, and the
     /// pill may be out alone, so those keep theirs.
     fn undress(&self, st: &State) -> Result<()> {

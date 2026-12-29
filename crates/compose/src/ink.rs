@@ -1,6 +1,7 @@
 //! Things with some life in them: a word that writes itself, and a pair of eyes. The compositor moves both.
 use crate::gfx::{Gfx, Layer};
-use crate::glass::{span, ui_color};
+use crate::glass::{go, span, ui_color};
+use smooth_motion::Spring;
 use smooth_shapes::color::Color;
 use smooth_shapes::Rect;
 use std::rc::Rc;
@@ -121,6 +122,8 @@ pub struct Face {
     pub pupil: Option<(f32, f32)>,
     /// Lids that hang down to the middle.
     pub angry: bool,
+    /// How far the head they are in turns to a side, and nods. Nothing for a head that keeps still.
+    pub turn: (f32, f32),
     pub col: Color,
     pub dark: Color,
 }
@@ -145,8 +148,16 @@ impl Face {
         let (a, b) = self.seen();
         y - (a + b) / 2.0
     }
-    fn reach(&self) -> f32 {
+    pub fn reach(&self) -> f32 {
         self.pupil.map_or(self.gap * 0.6, |p| (self.eye.0 - p.0) / 2.0 * if self.angry { 0.62 } else { 0.8 })
+    }
+    /// How far they go up and down.
+    fn rise(&self) -> f32 {
+        self.pupil.map_or(self.eye.1 * 0.06, |p| (self.eye.1 - p.1) / 2.0 * 0.6)
+    }
+    /// How wide an eye still is when the head turns: the one that goes ahead is seen from the side.
+    fn fold(&self, right: bool, side: f32) -> f32 {
+        if self.turn.0 <= 0.0 { 1.0 } else { 1.0 - 0.26 * (if right { side } else { -side }).max(0.0) }
     }
     /// What the lids leave open, as corners from the middle of an eye, and the height at which they meet.
     fn open(&self, right: bool) -> ([(f32, f32); 4], f32) {
@@ -241,9 +252,14 @@ pub struct Eyes {
     pub visual: ContainerVisual,
     lids: Vec<CompositionClip>,
     /// What moves, and where it is at rest.
-    pupils: Vec<(Visual, f32)>,
+    pupils: Vec<(Visual, (f32, f32))>,
     reds: Vec<Visual>,
-    reach: f32,
+    reach: (f32, f32),
+    /// Both eyes together, how far that goes, and each of them.
+    head: Visual,
+    turn: (f32, f32),
+    balls: Vec<Visual>,
+    face: Face,
 }
 
 impl Eyes {
@@ -270,11 +286,14 @@ impl Eyes {
         let plain = |col: Color| [(0.0, col), (1.0, col)];
         let place = |v: &Visual, x: f32, y: f32| v.SetOffset(Vector3 { X: x, Y: y, Z: 0.0 });
         let (w, h) = (f.eye.0 * k, f.eye.1 * k);
-        let mut out = Eyes { visual, lids: vec![], pupils: vec![], reds: vec![], reach: f.reach() * k };
+        let head = c.CreateContainerVisual()?;
+        visual.Children()?.InsertAtTop(&head)?;
+        let mut out = Eyes { visual, head: head.cast()?, turn: (f.turn.0 * k, f.turn.1 * k), balls: vec![], face: f, lids: vec![], pupils: vec![], reds: vec![], reach: (f.reach() * k, f.rise() * k) };
         for right in [false, true] {
             let x = at.0 - f.width() * k / 2.0 + if right { (f.eye.0 + f.gap) * k } else { 0.0 };
             let eye = c.CreateContainerVisual()?;
             eye.SetSize(Vector2 { X: w, Y: h })?;
+            eye.SetCenterPoint(Vector3 { X: w / 2.0, Y: h / 2.0, Z: 0.0 })?;
             place(&eye.cast()?, x, at.1 - h / 2.0)?;
             let kids = eye.Children()?;
             let red = |v: Visual| -> Result<Visual> {
@@ -302,9 +321,9 @@ impl Eyes {
                     }
                 }
                 kids.InsertAtTop(&p)?;
-                out.pupils.push((p.cast()?, px));
+                out.pupils.push((p.cast()?, (px, py)));
             } else {
-                out.pupils.push((eye.cast()?, x));
+                out.pupils.push((eye.cast()?, (x, at.1 - h / 2.0)));
             }
             let (corners, meet) = f.open(right);
             let source: IGeometrySource2D = Source(gfx.corners(&corners.map(|(x, y)| (w / 2.0 + x * k, h / 2.0 + y * k)))?.cast()?).into();
@@ -313,7 +332,8 @@ impl Eyes {
             clip.SetScale(Vector2 { X: 1.0, Y: 0.0 })?;
             eye.SetClip(&clip)?;
             out.lids.push(clip.cast()?);
-            out.visual.Children()?.InsertAtTop(&eye)?;
+            head.Children()?.InsertAtTop(&eye)?;
+            out.balls.push(eye.cast()?);
         }
         Ok(out)
     }
@@ -332,28 +352,78 @@ impl Eyes {
         };
         self.lids.iter().try_for_each(|v| run(v.cast()?, h!("Scale.Y"), &p.lid, &|v| v))?;
         self.reds.iter().try_for_each(|v| run(v.cast()?, h!("Opacity"), &p.red, &|v| v))?;
-        self.pupils.iter().try_for_each(|(v, x)| run(v.cast()?, h!("Offset.X"), &p.side, &|v| x + v * self.reach))
+        self.sideways(|v, name, of| run(v.cast()?, name, &p.side, of))
+    }
+    /// Everything that goes to a side, and where it is for a look from -1 to 1.
+    fn sideways(&self, mut each: impl FnMut(&Visual, &HSTRING, &dyn Fn(f32) -> f32) -> Result<()>) -> Result<()> {
+        for (v, at) in &self.pupils {
+            each(v, h!("Offset.X"), &|s| at.0 + s * self.reach.0)?;
+        }
+        if self.turn.0 <= 0.0 {
+            return Ok(());
+        }
+        for (right, v) in [false, true].into_iter().zip(&self.balls) {
+            each(v, h!("Scale.X"), &|s| self.face.fold(right, s))?;
+        }
+        each(&self.head, h!("Offset.X"), &|s| s * self.turn.0)
+    }
+    /// Look somewhere, from -1 to 1 to the right and down, instead of around. The lids go on.
+    /// The eyes are there first, and the head comes after them.
+    pub fn look(&self, to: (f32, f32), eyes: Option<Spring>, head: Option<Spring>) -> Result<()> {
+        self.sideways(|v, name, of| go(v, name, None, of(to.0), if self.pupils.iter().any(|p| p.0 == *v) { eyes } else { head }, Duration::ZERO))?;
+        self.up_and_down(to.1, eyes, head)
+    }
+    fn up_and_down(&self, to: f32, eyes: Option<Spring>, head: Option<Spring>) -> Result<()> {
+        for (v, at) in &self.pupils {
+            go(v, h!("Offset.Y"), None, at.1 + to * self.reach.1, eyes, Duration::ZERO)?;
+        }
+        go(&self.head, h!("Offset.Y"), None, to * self.turn.1, head, Duration::ZERO)
+    }
+    /// From wherever they look back to the middle, and then around as before.
+    pub fn wander(&self, mirror: bool, on: Option<Spring>) -> Result<()> {
+        let c = self.visual.Compositor()?;
+        let ease = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.3, Y: 0.0 }, Vector2 { X: 0.2, Y: 1.0 })?;
+        let way = if mirror { 1.0 } else { -1.0 };
+        self.up_and_down(0.0, on, on)?;
+        self.sideways(|v, name, of| {
+            // Without a value at the start it begins where they are.
+            let a = c.CreateScalarKeyFrameAnimation()?;
+            for (t, side) in [(0.08, 0.0), (0.26, 0.0), (0.32, way), (0.55, way), (0.63, -way), (0.9, -way), (1.0, 0.0)] {
+                a.InsertKeyFrameWithEasingFunction(t, of(side), &ease)?;
+            }
+            a.SetDuration(span(Duration::from_millis(4500)))?;
+            v.StartAnimation(name, &a)
+        })
     }
 }
 
+/// Which way something is that is so far to the right and below. What is close is not looked at as sharply.
+pub fn towards(x: f32, y: f32) -> (f32, f32) {
+    let far = x.hypot(y) + 60.0;
+    (x / far, y / far)
+}
+
 impl crate::painter::Painter<'_> {
-    /// A moment of it, for pictures. `at`: the middle of the pair.
-    pub fn eyes(&self, at: (f32, f32), f: Face, lid: f32, side: f32, red: f32) {
+    /// A moment of it, for pictures. `at`: the middle of the pair; `to`: where they look.
+    pub fn eyes(&self, at: (f32, f32), f: Face, lid: f32, to: (f32, f32), red: f32) {
         for right in [false, true] {
             let s = if right { 1.0 } else { -1.0 };
-            let (x, y) = (at.0 + s * (f.eye.0 + f.gap) / 2.0, at.1);
+            let (x, y) = (at.0 + s * (f.eye.0 + f.gap) / 2.0 + to.0 * f.turn.0, at.1 + to.1 * f.turn.1);
             let (corners, meet) = f.open(right);
+            let thin = f.fold(right, to.0);
+            let corners = corners.map(|(cx, cy)| (cx * thin, cy));
+            let eye = (f.eye.0 * thin, f.eye.1);
             let open = corners.map(|(cx, cy)| (x + cx, y + meet + (cy - meet) * lid));
             let col = f.col.mix(RAGE, red);
-            let go = side * f.reach();
+            let (go, down) = (to.0 * f.reach() * thin, to.1 * f.rise());
             let Some((pw, ph)) = f.pupil else {
-                self.oval((x + go, y), f.eye, &shade(col), &open.map(|(a, b)| (a + go, b)));
+                self.oval((x + go, y + down), eye, &shade(col), &open.map(|(a, b)| (a + go, b + down)));
                 continue;
             };
-            self.oval((x, y), f.eye, &shade(col), &open);
-            self.oval((x + go, y), (pw, ph), &[(0.0, f.dark), (1.0, f.dark)], &open);
+            self.oval((x, y), eye, &shade(col), &open);
+            self.oval((x + go, y + down), (pw * thin, ph), &[(0.0, f.dark), (1.0, f.dark)], &open);
             if let Some((d, (sx, sy))) = f.shine(right) {
-                self.oval((x + go + sx, y + sy), (d, d), &[(0.0, col), (1.0, col)], &open);
+                self.oval((x + go + sx * thin, y + down + sy), (d * thin, d), &[(0.0, col), (1.0, col)], &open);
             }
         }
     }
@@ -362,6 +432,7 @@ impl crate::painter::Painter<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parts::glide;
     use windows::Win32::System::WinRT::*;
 
     static WAVE: Line = Line { from: (0.0, 5.0), curves: &[[5.0, 0.0, 10.0, 10.0, 20.0, 5.0]], size: (20.0, 10.0), pen: 2.0 };
@@ -386,6 +457,21 @@ mod tests {
         }
     }
     #[test]
+    fn they_look_where_it_is() {
+        assert_eq!(towards(0.0, 0.0), (0.0, 0.0));
+        let (x, y) = towards(-900.0, 300.0);
+        assert!(x < -0.8 && y > 0.2 && x.hypot(y) < 1.0);
+        assert!(towards(20.0, 0.0).0 < towards(200.0, 0.0).0);
+        // The pupil never leaves the eye.
+        for (eye, pupil) in [((32.0, 32.0), (20.6, 20.6)), ((21.0, 21.0), (11.0, 11.0)), ((16.0, 22.0), (9.0, 12.0))] {
+            let f = Face { eye, gap: 7.0, pupil: Some(pupil), angry: false, turn: (5.0, 1.0), col: Color::WHITE, dark: Color::BLACK };
+            assert!(f.reach() * 2.0 + pupil.0 <= eye.0 && f.rise() * 2.0 + pupil.1 <= eye.1);
+            assert_eq!((f.fold(true, 0.0), f.fold(true, -1.0), f.fold(false, 1.0)), (1.0, 1.0, 1.0));
+            assert!(f.fold(true, 1.0) < 0.8 && f.fold(true, 1.0) == f.fold(false, -1.0));
+            assert_eq!(Face { turn: (0.0, 0.0), ..f }.fold(true, 1.0), 1.0);
+        }
+    }
+    #[test]
     #[ignore = "needs the compositor of Windows"]
     fn they_move() {
         let how = DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA };
@@ -393,7 +479,7 @@ mod tests {
         let gfx = Gfx::new().unwrap();
         let runs = |o: &CompositionObject, n: &HSTRING| o.TryGetAnimationController(n).is_ok();
         for (pupil, angry) in [(Some((5.0, 5.0)), true), (Some((5.0, 5.0)), false), (None, false)] {
-            let f = Face { eye: (11.0, 11.0), gap: 3.0, pupil, angry, col: Color::WHITE, dark: Color::BLACK };
+            let f = Face { eye: (11.0, 11.0), gap: 3.0, pupil, angry, turn: (4.0, 1.0), col: Color::WHITE, dark: Color::BLACK };
             let e = Eyes::new(&gfx, (20.0, 20.0), 1.5, f).unwrap();
             let all = || {
                 let one = |o: CompositionObject, n: &HSTRING| runs(&o, n);
@@ -402,6 +488,21 @@ mod tests {
             assert_eq!(all(), [false; 3]);
             e.play(&Show { n: 1, mirror: false, long: 2, rage: true }).unwrap();
             assert_eq!(all(), [true; 3], "{pupil:?}");
+            let spring = Some(Spring { omega: 22.0, zeta: 0.82 });
+            // Windows has no controller for a spring, even on something fresh, so what played before is gone.
+            let v = gfx.compositor.CreateContainerVisual().unwrap();
+            glide(&v, 5.0, 5.0, spring).unwrap();
+            assert!(!runs(&v.cast().unwrap(), h!("Offset.X")));
+            let head = || (runs(&e.head.cast().unwrap(), h!("Offset.X")), runs(&e.balls[1].cast().unwrap(), h!("Scale.X")));
+            assert_eq!(head(), (true, true));
+            e.look((0.5, 0.9), spring, spring).unwrap();
+            assert_eq!((all(), head()), ([false, true, true], (false, false)), "{pupil:?}");
+            e.wander(true, spring).unwrap();
+            assert_eq!(all(), [true; 3], "{pupil:?}");
+            assert_eq!(head(), (true, true));
+            e.look((1.0, -1.0), None, None).unwrap();
+            // At once is an animation of its own, and takes the place of the one before.
+            assert_eq!((all(), head()), ([true; 3], (true, true)), "{pupil:?}");
         }
         let (r, s) = (Rect { x: 0.0, y: 0.0, w: 200.0, h: 80.0 }, Duration::from_secs(1));
         let style = crate::TextStyle { size: 13.0, weight: 400, align: crate::Align::Left, color: Color::WHITE, wrap: false };

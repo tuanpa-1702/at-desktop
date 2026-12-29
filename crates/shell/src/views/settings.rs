@@ -355,6 +355,8 @@ fn rows(l: &mut List, p: Page) {
                 l.pick(tr("Colour"), "", picks!(n.eye_ink, notch.eye_ink; tr("White") => EyeInk::White, tr("Red") => EyeInk::Red, tr("Accent") => EyeInk::Accent));
                 l.pick(tr("How often they come"), "", picks!(n.eye_pace, notch.eye_pace; tr("Calm") => EyePace::Calm, tr("Normal") => EyePace::Normal, tr("Lively") => EyePace::Lively));
                 l.pick(tr("How long they stay"), "", picks!(n.eye_stay, notch.eye_stay; tr("Short") => EyeStay::Short, tr("Normal") => EyeStay::Normal, tr("Long") => EyeStay::Long));
+                l.toggle(tr("They follow the pointer"), tr("While it rests they blink and look around"), n.eye_follow, |c| c.notch.eye_follow ^= true);
+                l.toggle(tr("They turn their head"), "", n.eye_turn, |c| c.notch.eye_turn ^= true);
                 l.toggle(tr("They turn red"), tr("Narrowed for a moment, unless they stay only shortly"), n.eye_rage, |c| c.notch.eye_rage ^= true);
                 l.button(tr("Try it out"), "", tr("Show it now"), Act::Eyes);
             }

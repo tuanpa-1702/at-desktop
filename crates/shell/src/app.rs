@@ -90,6 +90,8 @@ pub enum Tick {
     NookOut,
     /// Its eyes move.
     Eyes,
+    /// They look at the pointer.
+    Gaze,
     /// It says hello, or has said it.
     Hello,
     /// The second click of a double click on a tray icon did not come.
@@ -253,6 +255,8 @@ pub struct App {
     quit: bool,
     /// When the notch last showed another page.
     pub nook_turned: Option<Instant>,
+    /// Where the eyes last saw the pointer, and when it moved if they still look at it.
+    pub gazed: ((i32, i32), Option<Instant>),
     pub swipe: smooth_core::swipe::Swipe,
     pub drank: Instant,
     /// Whether Wi-Fi and Bluetooth were on before both were switched off.
@@ -363,6 +367,7 @@ impl App {
             pins_were: vec![],
             quit: false,
             nook_turned: None,
+            gazed: ((0, 0), None),
             swipe: Default::default(),
             drank: Instant::now(),
             grounded: None,
@@ -778,6 +783,7 @@ impl App {
             Tick::NookIn => self.nook_in(),
             Tick::NookOut => self.nook_out(),
             Tick::Eyes => self.glance(),
+            Tick::Gaze => self.gaze(),
             Tick::Hello if self.st.hello.take().is_some() => self.dirty |= topic::VIEW,
             Tick::Hello => self.say_hello(),
         }

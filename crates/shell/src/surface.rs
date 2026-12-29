@@ -636,6 +636,15 @@ impl Page {
         Ok(())
     }
 
+    /// The eyes look at a point, as far from the corner of the page as it says, or around as they like.
+    pub fn look_at(&self, to: Option<(f32, f32)>, motion: Motion) -> Result<()> {
+        let Some((((ex, ey), _, show), e)) = &self.eyes else { return Ok(()) };
+        match to {
+            Some((x, y)) => e.look(smooth_compose::ink::towards(x - ex, y - ey), motion.gaze(), motion.turn()),
+            None => e.wander(show.mirror, motion.turn()),
+        }
+    }
+
     /// The side of a picture that is towards the edge of the screen.
     fn ground(&self, cx: &Cx, h: f32) -> f32 {
         if cx.st.cfg.bar.edge == Edge::Bottom {

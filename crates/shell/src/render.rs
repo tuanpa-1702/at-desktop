@@ -171,11 +171,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.cfg.notch.shape = smooth_core::config::TouchShape::Island;
             What::Notch(Some(Nook::Home))
         }
-        "notch-eyes" | "notch-rage" | "notch-round" | "notch-tall" | "notch-dots" => {
+        "notch-eyes" | "notch-rage" | "notch-left" | "notch-right" | "notch-round" | "notch-tall" | "notch-dots" => {
             use smooth_core::config::EyeShape as E;
             st.track = None;
             st.cfg.notch.eye_look = [("notch-tall", E::Tall), ("notch-dots", E::Dots), ("notch-round", E::Round)].into_iter().find(|x| x.0 == name).map_or(E::Angry, |x| x.1);
-            st.eyes = Some(smooth_compose::ink::Show { n: 0, mirror: false, long: 1, rage: name == "notch-rage" });
+            st.eyes = Some(smooth_compose::ink::Show { n: ["notch-eyes", "notch-left"].iter().position(|n| *n == name).unwrap_or(2) as u32, mirror: false, long: 1, rage: name == "notch-rage" });
             What::Notch(None)
         }
         "notch-hello" | "notch-greeting" => {
@@ -513,9 +513,10 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         if let Some((at, f, s)) = out.eyes {
             if s.rage {
-                p.eyes(at, f, 0.6, 0.0, 1.0);
+                p.eyes(at, f, 0.6, (0.0, 0.0), 1.0);
             } else {
-                p.eyes(at, f, 1.0, 0.0, 0.0);
+                // Number 0 looks ahead, the others down to one side.
+                p.eyes(at, f, 1.0, [(0.0, 0.0), (-0.75, 0.6), (0.75, 0.6)][s.n as usize % 3], 0.0);
             }
         }
         if let Some((r, words)) = &out.ticker {

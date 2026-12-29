@@ -177,7 +177,7 @@ pub fn face(st: &State) -> Face {
         EyeInk::Red => RAGE,
         EyeInk::Accent => palette(st).accent,
     };
-    let f = Face { eye, gap, pupil, angry: n.eye_look == EyeShape::Angry, col, dark: BASE };
+    let f = Face { eye, gap, pupil, angry: n.eye_look == EyeShape::Angry, turn: (0.0, 0.0), col, dark: BASE };
     // The largest are as high and wide as there is room beside the edges.
     let room = ((REST_H - 6.0) / f.height()).min((clock_width(st) - 18.0) / f.width());
     let k = room
@@ -187,7 +187,13 @@ pub fn face(st: &State) -> Face {
             EyeSize::Huge => 1.0,
         };
     let by = |(w, h): (f32, f32)| (w * k, h * k);
-    Face { eye: by(eye), gap: gap * k, pupil: pupil.map(by), ..f }
+    let f = Face { eye: by(eye), gap: gap * k, pupil: pupil.map(by), ..f };
+    if !n.eye_turn {
+        return f;
+    }
+    // As far as there is room beside and below them. Eyes without pupils move by themselves as well.
+    let beside = (clock_width(st) - f.width()) / 2.0 - if f.pupil.is_none() { f.reach() } else { 0.0 };
+    Face { turn: ((beside - 7.0).clamp(2.0, 12.0), ((REST_H - f.height()) / 2.0 - 1.5).clamp(0.0, 3.0)), ..f }
 }
 
 /// The eyes are there instead of the clock. Whatever happens on Touch comes first.
@@ -616,6 +622,9 @@ mod tests {
             for k in [EyeSize::Normal, EyeSize::Large, EyeSize::Huge] {
                 (st.cfg.notch.eye_look, st.cfg.notch.eye_size) = (look, k);
                 assert_eq!(size(&st, None), clock);
+                let (f, (side, down)) = (face(&st), face(&st).turn);
+                let own = if f.pupil.is_none() { f.reach() } else { 0.0 };
+                assert!(side >= 2.0 && f.width() / 2.0 + side + own <= clock.0 / 2.0 && f.height() / 2.0 + down <= REST_H / 2.0, "{look:?} {k:?}");
                 assert!(face(&st).height() + 5.9 <= REST_H && face(&st).width() + 17.9 <= clock.0, "{look:?} {k:?}");
             }
         }

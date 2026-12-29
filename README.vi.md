@@ -14,9 +14,11 @@ Khi thu gọn, Touch hiện giờ, bài đang phát hoặc hẹn giờ. Rê chu�
 
 ![Touch kiểu Dynamic Island](docs/images/touch-island.png)
 
-Lúc rảnh, thỉnh thoảng đôi mắt hiện ra thay cho đồng hồ. Khi bạn mở khóa máy, Touch tự viết chữ hello hoặc lời chào bạn đặt.
+Lúc rảnh, thỉnh thoảng đôi mắt hiện ra thay cho đồng hồ và liếc theo khi bạn di chuột. Khi bạn mở khóa máy, Touch tự viết chữ hello hoặc lời chào bạn đặt.
 
 ![Đôi mắt lúc thường và lúc chuyển đỏ](docs/images/touch-eyes.png)
+
+![Mắt liếc theo chuột và quay đầu](docs/images/touch-look.png)
 
 ![Chữ hello viết một nét và lời chào tiếng Việt](docs/images/touch-hello.png)
 
@@ -59,7 +61,7 @@ Ngoài ra còn các trang việc cần làm, kệ tệp, trợ lý AI và hình 
 
 ## Cài đặt
 
-Tải `ATDesktop.exe` từ [trang phát hành](https://github.com/tuanpa-1702/at-desktop/releases/latest) rồi mở. Chỉ có một file, không cần quyền quản trị. Vào *Settings → General → Install on this computer* để chép ứng dụng vào thư mục chương trình và tạo lối tắt trong Start; sau đó không cần giữ file đã tải.
+Tải `ATDesktop-<phiên bản>.exe` từ [trang phát hành](https://github.com/tuanpa-1702/at-desktop/releases/latest) rồi mở. Chỉ có một file, không cần quyền quản trị. Vào *Settings → General → Install on this computer* để chép ứng dụng vào thư mục chương trình và tạo lối tắt trong Start; sau đó không cần giữ file đã tải.
 
 ```
 ATDesktop.exe --try        chạy thử cạnh taskbar của Windows, không ẩn gì

@@ -5,10 +5,15 @@ those who use AT Desktop: what they will notice, in plain words.
 
 ## 2.6.1
 
+### New
+
+- The eyes on Touch follow the pointer without a delay, and turn their head with it. When it rests they blink and look around as before. Both have a switch under *Settings → Touch → Eyes*.
+
 ### Changed
 
 - The eyes on Touch take turns with the clock in the same place: Touch keeps its size, and the eyes fit into it.
 - They come more often: 10 seconds of the clock, then the eyes. *Settings → Touch → Eyes → How often they come* has 5 and 30 seconds as well.
+- The file to download has the version in its name.
 
 ## 2.6.0
 

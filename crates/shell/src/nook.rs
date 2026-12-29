@@ -21,6 +21,10 @@ const IN: u64 = 140;
 const OUT: u64 = 420;
 /// The next page may be narrower and leave the pointer beside it.
 const TURNED: u64 = 1700;
+/// How often the eyes look for the pointer: about as often as a screen shows something new.
+const GAZE: u64 = 10;
+/// How long they keep looking at a pointer that has stopped.
+const RESTS: Duration = Duration::from_millis(900);
 const THIRSTY: Duration = Duration::from_secs(60 * 60);
 
 impl State {
@@ -185,6 +189,30 @@ impl App {
         let show = smooth_compose::ink::Show { n: (dice >> 32) as u32, mirror: dice & 1 == 1, long, rage: n.eye_rage };
         self.st.eyes = Some(show);
         self.later(Tick::Eyes, show.time().as_millis() as u64 + 40);
+        self.gazed = (util::cursor(), None);
+        self.later(Tick::Gaze, GAZE);
+    }
+    /// They look after the pointer while it moves, and around by themselves while it rests. Only while they are there.
+    pub fn gaze(&mut self) {
+        if self.st.eyes.is_none() || !self.st.cfg.notch.eye_follow {
+            return;
+        }
+        let at = util::cursor();
+        let to = if at != self.gazed.0 {
+            self.gazed = (at, Some(Instant::now()));
+            Some(Some(at))
+        } else if self.gazed.1.is_some_and(|t| t.elapsed() > RESTS) {
+            self.gazed.1 = None;
+            Some(None)
+        } else {
+            None
+        };
+        if let Some(to) = to {
+            for s in &self.screens {
+                let _ = s.look_at(to, self.motion);
+            }
+        }
+        self.after(Tick::Gaze, GAZE);
     }
     pub fn next_glance(&mut self) {
         use smooth_core::config::EyePace;

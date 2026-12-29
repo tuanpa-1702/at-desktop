@@ -207,6 +207,10 @@ pub struct Notch {
     pub eye_stay: EyeStay,
     /// They narrow and turn red for a moment.
     pub eye_rage: bool,
+    /// They look at the pointer when it moves.
+    pub eye_follow: bool,
+    /// The head turns with them.
+    pub eye_turn: bool,
     /// A word that writes itself after unlocking.
     pub hello: bool,
     pub hello_text: String,
@@ -227,7 +231,7 @@ impl Notch {
 }
 impl Default for Notch {
     fn default() -> Self {
-        Self { on: true, hover: true, at: 0.5, shape: TouchShape::Notch, glassy: 0.72, date: false, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![], eyes: true, eye_look: EyeShape::Angry, eye_size: EyeSize::Large, eye_ink: EyeInk::White, eye_pace: EyePace::Normal, eye_stay: EyeStay::Normal, eye_rage: true, hello: true, hello_text: Notch::HELLO.into(), hello_ink: HelloInk::White, hello_pace: HelloPace::Normal, hello_size: 1.0 }
+        Self { on: true, hover: true, at: 0.5, shape: TouchShape::Notch, glassy: 0.72, date: false, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![], eyes: true, eye_look: EyeShape::Angry, eye_size: EyeSize::Large, eye_ink: EyeInk::White, eye_pace: EyePace::Normal, eye_stay: EyeStay::Normal, eye_rage: true, eye_follow: true, eye_turn: true, hello: true, hello_text: Notch::HELLO.into(), hello_ink: HelloInk::White, hello_pace: HelloPace::Normal, hello_size: 1.0 }
     }
 }
 

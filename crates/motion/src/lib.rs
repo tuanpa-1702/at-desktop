@@ -183,6 +183,14 @@ impl Motion {
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)
     }
+    /// Eyes that keep to the pointer: hardly behind it, and only without a jump.
+    pub fn gaze(&self) -> Option<Spring> {
+        self.spring(75.0, 1.0)
+    }
+    /// The head turns after the eyes.
+    pub fn turn(&self) -> Option<Spring> {
+        self.spring(38.0, 0.9)
+    }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
     }

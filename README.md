@@ -14,9 +14,11 @@ At rest it shows the time, what plays or the timer. Point at it and it opens on 
 
 ![Touch as a Dynamic Island](docs/images/touch-island.png)
 
-While nothing plays, a pair of eyes takes the place of the clock now and then. After unlocking, Touch writes hello, or whatever you want it to say.
+While nothing plays, a pair of eyes takes the place of the clock now and then, and looks after the pointer while it moves. After unlocking, Touch writes hello, or whatever you want it to say.
 
 ![The eyes, as usual and in red](docs/images/touch-eyes.png)
+
+![The eyes look after the pointer and turn their head](docs/images/touch-look.png)
 
 ![Hello in one stroke, and a greeting in Vietnamese](docs/images/touch-hello.png)
 
@@ -59,7 +61,7 @@ There are pages for to-dos, files, assistants and pictures for the desktop as we
 
 ## Getting it
 
-Download `ATDesktop.exe` from the [latest release](https://github.com/tuanpa-1702/at-desktop/releases/latest) and start it. It is one file and needs no administrator rights. *Settings → General → Install on this computer* copies it to your programs, with a shortcut in Start; the downloaded file is not needed after that.
+Download `ATDesktop-<version>.exe` from the [latest release](https://github.com/tuanpa-1702/at-desktop/releases/latest) and start it. It is one file and needs no administrator rights. *Settings → General → Install on this computer* copies it to your programs, with a shortcut in Start; the downloaded file is not needed after that.
 
 ```
 ATDesktop.exe --try        beside the Windows taskbar, nothing is hidden

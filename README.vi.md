@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="Biểu tượng AT Desktop"></p>
 <h1 align="center">AT Desktop</h1>
 <p align="center"><a href="README.md">English</a> | <b>Tiếng Việt</b></p>
-<p align="center">Thanh taskbar gọn nhẹ thay cho taskbar của Windows 11, cùng Touch: hòn đảo ở mép trên màn hình chứa cả ngày của bạn.<br>Chỉ một file, khoảng 31 MB RAM.</p>
+<p align="center">Thanh taskbar gọn nhẹ thay cho taskbar của Windows 11, cùng Touch: hòn đảo ở mép trên màn hình chứa cả ngày của bạn.<br>Chỉ một file, khoảng 40 MB RAM.</p>
 <p align="center"><a href="https://github.com/tuanpa-1702/at-desktop/releases/latest"><b>Tải về</b></a> · <a href="CHANGELOG.md">Có gì mới</a></p>
 
 ![Touch đang mở trang đầu](docs/images/touch-home.png)
@@ -10,7 +10,9 @@
 
 ## Touch
 
-Khi thu gọn, Touch hiện giờ, bài đang phát hoặc hẹn giờ, và để lộ nền phía sau. Rê chuột vào thì mở ở trang đầu, rời đi thì tự thu nhỏ. Lật trang bằng cách vuốt hai ngón trên touchpad, con lăn, mũi tên hoặc chấm tròn; trang nào không cần thì tắt đi.
+Khi thu gọn, Touch hiện giờ, bài đang phát hoặc hẹn giờ. Rê chuột vào thì mở ở trang đầu, rời đi thì tự thu nhỏ. Chọn trang ở hàng tab phía trên, hoặc lật bằng con lăn hay vuốt hai ngón trên touchpad; trang nào không cần thì tắt đi. Touch có hai kiểu: tai thỏ liền mép màn hình, hoặc viên nổi như iPhone.
+
+![Touch kiểu Dynamic Island](docs/images/touch-island.png)
 
 Lúc rảnh, thỉnh thoảng đôi mắt hiện ra thay cho đồng hồ. Khi bạn mở khóa máy, Touch tự viết chữ hello hoặc lời chào bạn đặt.
 
@@ -20,13 +22,19 @@ Lúc rảnh, thỉnh thoảng đôi mắt hiện ra thay cho đồng hồ. Khi b
 
 | Nhạc | Control Center |
 |---|---|
-| ![Đĩa than, tên bài và thanh tua lượn sóng](docs/images/touch-music.png) | ![Độ sáng, âm lượng, Wi-Fi, Bluetooth](docs/images/touch-control.png) |
-| **Thời tiết** | **Uống nước** |
-| ![Nhiệt độ hiện tại và những ngày tới](docs/images/touch-weather.png) | ![Lượng nước hôm nay và tuần qua](docs/images/touch-water.png) |
-| **Lịch** kèm âm lịch Việt Nam | **Tập trung** |
-| ![Lịch tháng có ngày âm](docs/images/touch-calendar.png) | ![Hẹn giờ tập trung](docs/images/touch-focus.png) |
+| ![Ảnh bìa, tên bài và thanh tua lượn sóng](docs/images/touch-music.png) | ![Âm lượng, độ sáng, Wi-Fi, Bluetooth](docs/images/touch-control.png) |
+| **Lịch kèm âm lịch Việt Nam** | **Ghi chú** |
+| ![Lịch hẹn trong ngày và lịch tháng](docs/images/touch-calendar.png) | ![Danh sách ghi chú và ghi chú đang mở](docs/images/touch-notes.png) |
+| **Tìm kiếm** | **Clipboard** |
+| ![Ứng dụng và tệp khớp từ khóa](docs/images/touch-search.png) | ![Những gì đã sao chép, xếp thành thẻ](docs/images/touch-clips.png) |
+| **Hệ thống** | **Thời gian dùng máy** |
+| ![Biểu đồ CPU, RAM, ổ đĩa và mạng](docs/images/touch-system.png) | ![Thời gian dùng máy trong tháng và ứng dụng dùng nhiều nhất](docs/images/touch-screen.png) |
+| **Thông báo** | **Thời tiết** |
+| ![Danh sách thông báo và nút Không làm phiền](docs/images/touch-alerts.png) | ![Nhiệt độ hiện tại và những ngày tới](docs/images/touch-weather.png) |
+| **Uống nước** | **Tập trung** |
+| ![Lượng nước hôm nay và tuần qua](docs/images/touch-water.png) | ![Hẹn giờ tập trung](docs/images/touch-focus.png) |
 
-Ngoài ra còn các trang việc cần làm, kệ tệp, clipboard và hệ thống. Trang đầu có thêm mặt dành cho công việc:
+Ngoài ra còn các trang việc cần làm, kệ tệp, trợ lý AI và hình nền. Trang đầu có thêm mặt dành cho công việc:
 
 ![Trang đầu với hẹn giờ, việc cần làm và hệ thống](docs/images/touch-work.png)
 
@@ -69,7 +77,8 @@ Cần Windows 11 bản x64. Đã chạy trên bản dựng 26300.
 | Muốn làm gì | Vào đâu |
 |---|---|
 | Mọi cài đặt của Touch | *Settings → Touch* |
-| Độ mờ của Touch khi thu gọn | *Settings → Touch → Opacity at rest* |
+| Kiểu tai thỏ hoặc Dynamic Island | *Settings → Touch → Shape* |
+| Độ mờ của Touch | *Settings → Touch → Opacity* |
 | Hiện nhạc trên taskbar hay chỉ trên Touch | *Settings → Bar → Music on the bar* |
 | Đôi mắt trên Touch | *Settings → Touch → Eyes* |
 | Lời chào khi mở khóa | *Settings → Touch → Hello* |
@@ -106,6 +115,8 @@ cargo build --release -p smooth-shell
 File chạy nằm ở `target\release\ATDesktop.exe`. Ảnh Touch và Settings ở trên do chính chương trình vẽ ra với dữ liệu mẫu: `ATDesktop.exe --render notch-home out.png`.
 
 ## Nguồn gốc và giấy phép
+
+Cách bố trí các trang của Touch theo [PixelPerch](https://github.com/Rover1218/PixelPerch) của Rover1218 (MIT), còn mã nguồn là của riêng dự án này.
 
 AT Desktop phát triển tiếp từ T taskbar, bản sửa đổi của [Smooth 0.6.0](https://github.com/fursonek/smooth) do fursonek và các cộng sự viết; phần lớn chương trình là công của họ. Những thay đổi được liệt kê trong [CHANGELOG.md](CHANGELOG.md).
 

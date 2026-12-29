@@ -448,26 +448,6 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.FillGeometry(&g, &b, None) }
         }
     }
-    /// The hollow corner between something that hangs from an edge and that edge. `left`: on its left side.
-    pub fn ear(&self, a: Rect, left: bool, col: Color) {
-        let (inner, outer) = if left { (a.right(), a.x) } else { (a.x, a.right()) };
-        let g = self.path(|s| unsafe {
-            s.BeginFigure(v2(outer, a.y), D2D1_FIGURE_BEGIN_FILLED);
-            s.AddLine(v2(inner, a.y));
-            s.AddLine(v2(inner, a.bottom()));
-            s.AddArc(&D2D1_ARC_SEGMENT {
-                point: v2(outer, a.y),
-                size: D2D_SIZE_F { width: a.w, height: a.h },
-                rotationAngle: 0.0,
-                sweepDirection: if left { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_CLOCKWISE },
-                arcSize: D2D1_ARC_SIZE_SMALL,
-            });
-            s.EndFigure(D2D1_FIGURE_END_CLOSED);
-        });
-        if let (Some(g), Some(b)) = (g, self.brush(col)) {
-            unsafe { self.dc.FillGeometry(&g, &b, None) }
-        }
-    }
     /// Light that is brightest at a point of `a` and gone at that distance from it.
     pub fn glow(&self, a: Rect, at: (f32, f32), reach: (f32, f32), col: Color) {
         unsafe {

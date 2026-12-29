@@ -3,6 +3,24 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.4.0
+
+### New
+
+- **A new Touch.** It opens as a pane of glass with a row of tabs at the top and everything on cards below. A dot under the tabs glides to the page you choose. Its arrangement follows [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218.
+- **Search** on Touch: apps, files, settings and the web, and what you opened last.
+- **Notes:** write something down. It is saved by itself and stays on this computer.
+- **AI:** fourteen assistants, one click away in your browser.
+- **Notifications**, **screen time** for a day, seven days or a month, and **pictures for the desktop** have pages of their own.
+- **System** draws processor, memory, disk and network as lines, and lists what needs most of them.
+- **Dynamic Island:** Touch can be a pill that floats below the edge, as on an iPhone, instead of a notch. *Settings → Touch → Shape* has both.
+- *Settings → Touch* has the date beside the clock.
+
+### Changed
+
+- Closed and open, Touch has one colour, and *Opacity* sets how much of the blurred wallpaper shows through both. The hollow corners beside it are gone.
+- Every page of Touch has the same size now. The calendar shows the appointments of the day and takes new ones, the clipboard shows cards with a search, and files lie side by side.
+
 ## 2.3.0
 
 ### New

@@ -8,7 +8,10 @@ use crate::state::*;
 use crate::views::topic;
 use crate::win;
 use smooth_core::config::Edge;
+use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::stash::Sort;
+use smooth_core::store::Pad;
 use smooth_core::Rect;
 use smooth_platform::{net, power, util, wins};
 use std::time::{Duration, Instant};
@@ -75,6 +78,7 @@ impl App {
         let busy = !matches!(self.grab, Grab::None) || self.shown.menu.is_some() || self.taking.is_some();
         // Nobody wants to lose what they are writing.
         let writing = self.nook_typing() && self.st.field.is_some_and(|f| !self.st.draft(f).is_empty());
+        // Notes are kept, but nobody wants to look for them again in the middle of a word.
         if busy || writing {
             return self.after(Tick::NookOut, OUT);
         }
@@ -118,6 +122,22 @@ impl App {
                 let _ = self.to.light.send(power::Cmd::Refresh);
             }
             Nook::Home | Nook::System => self.later(Tick::Stats, 0),
+            Nook::Search => {
+                self.st.drafts.insert(Field::Search, TextBox::default());
+                (self.st.results, self.st.selected) = (vec![], 0);
+                self.refresh_apps();
+                jobs::recent(&self.link);
+            }
+            Nook::Clips => {
+                self.st.drafts.insert(Field::Clips, TextBox::default());
+                self.sort_clips(Sort::All);
+            }
+            Nook::Walls => jobs::wallpapers(&self.link),
+            Nook::Screen => {
+                self.st.screen_day = 0;
+                self.screen_time();
+            }
+            Nook::Notes => self.open_pad(self.st.pad),
             _ => {}
         }
         self.dirty |= topic::VIEW;
@@ -181,7 +201,7 @@ impl App {
     // It has the keyboard only while something is being written on it.
 
     pub fn nook_typing(&self) -> bool {
-        self.st.nook_open && self.shown.panel.is_none() && matches!(self.st.field, Some(Field::Todo | Field::Town))
+        self.st.nook_open && self.shown.panel.is_none() && self.st.field.is_some_and(Field::on_nook)
     }
     pub fn nook_type(&mut self, input: isize) {
         if self.run.hands_off || self.shown.panel.is_some() {
@@ -195,7 +215,7 @@ impl App {
     }
     /// Give the keyboard back to whoever had it.
     pub fn stop_typing(&mut self) {
-        if !self.nook_typing() && !matches!(self.st.field, Some(Field::Todo | Field::Town) if self.shown.panel.is_none()) {
+        if !self.nook_typing() && !(self.shown.panel.is_none() && self.st.field.is_some_and(Field::on_nook)) {
             return;
         }
         self.set_field(None);
@@ -206,12 +226,34 @@ impl App {
         self.before = 0;
     }
 
+    fn open_pad(&mut self, n: usize) {
+        self.st.pad = n.min(self.st.pads.len().saturating_sub(1));
+        let t = self.st.pads.get(self.st.pad).map_or("", |p| p.text.as_str());
+        let mut t = TextBox::new(t);
+        t.place(0, false);
+        self.st.drafts.insert(Field::Pad, t);
+        self.dirty |= topic::VIEW | topic::EDIT;
+    }
+    /// What is written is kept while it is being written.
+    pub fn pad_changed(&mut self) {
+        if self.st.pads.is_empty() {
+            self.st.pads.push(Pad::default());
+            self.st.pad = 0;
+        }
+        let text = self.st.draft(Field::Pad).to_string();
+        if let Some(p) = self.st.pads.get_mut(self.st.pad) {
+            *p = Pad { text, at: util::now() };
+        }
+        self.unsaved.pads = true;
+        self.after(Tick::Save, 800);
+        self.dirty |= topic::LISTS;
+    }
+
     /// What is only asked for on the notch. Anything else is given back.
     pub fn nook_act(&mut self, a: Act, at: At) -> Option<Act> {
         match a {
             Act::NookOpen => self.open_nook(),
             Act::Nook(p) => self.turn_to(p),
-            Act::NookStep(by) => self.step_nook(by),
             Act::NookPin => {
                 self.st.nook_pinned ^= true;
                 self.dirty |= topic::VIEW;
@@ -231,6 +273,41 @@ impl App {
                 self.st.hello = None;
                 self.say_hello();
             }
+            Act::PadNew => {
+                self.stop_typing();
+                // An empty one is as good as a new one.
+                if self.st.pads.first().is_none_or(|p| !p.text.trim().is_empty()) {
+                    self.st.pads.insert(0, Pad { text: String::new(), at: util::now() });
+                }
+                self.open_pad(0);
+                self.set_field(Some(Field::Pad));
+                if let Some(h) = self.screens.iter().find(|s| s.m.id == self.st.main).map(|s| s.input) {
+                    self.nook_type(h);
+                }
+            }
+            Act::PadOpen(n) => {
+                self.stop_typing();
+                self.open_pad(n);
+            }
+            Act::PadDelete(n) => {
+                self.stop_typing();
+                if n < self.st.pads.len() {
+                    self.st.pads.remove(n);
+                }
+                self.unsaved.pads = true;
+                self.after(Tick::Save, 500);
+                self.open_pad(n);
+            }
+            Act::ScreenSpan(n) => {
+                (self.st.screen_span, self.st.screen_day) = (n, 0);
+                self.dirty |= topic::VIEW;
+            }
+            Act::TopBy(memory) => {
+                self.st.top_mem = memory;
+                self.st.top.clear();
+                self.later(Tick::Stats, 0);
+                self.dirty |= topic::VIEW;
+            }
             Act::Drink(ml) => {
                 self.st.water.drink(self.st.today(), ml);
                 self.drank = Instant::now();
@@ -242,7 +319,7 @@ impl App {
             }
             Act::Airplane(on) => self.airplane(on),
             // These lead away from here.
-            a @ (Act::Open(_) | Act::Url(_) | Act::Session(_)) if at.slot == Slot::Nook => {
+            a @ (Act::Open(_) | Act::Url(_) | Act::Session(_) | Act::Result(_) | Act::Launch(_) | Act::NoteOpen(_) | Act::ColorPicker) if at.slot == Slot::Nook => {
                 if !matches!(a, Act::Open(What::Menu(_))) && !self.st.nook_pinned {
                     self.close_nook();
                 }
@@ -332,7 +409,7 @@ mod tests {
         let mut st = State::new(Default::default(), look);
         assert_eq!(st.nooks(), Nook::ALL);
         st.cfg.notch.hidden = vec!["water".into(), "clips".into(), "something else".into()];
-        assert!(st.nooks().len() == 9 && !st.nooks().contains(&Nook::Water));
+        assert!(st.nooks().len() == Nook::ALL.len() - 2 && !st.nooks().contains(&Nook::Water));
         // A link still leads there, and back.
         st.nook = Nook::Water;
         assert!(st.nooks().contains(&Nook::Water));

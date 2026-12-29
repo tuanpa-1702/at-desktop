@@ -72,6 +72,11 @@ pub mod g {
     pub const SPEED: char = '\u{EC4A}';
     pub const CODE: char = '\u{E943}';
     pub const HOME: char = '\u{E80F}';
+    pub const ROBOT: char = '\u{E99A}';
+    pub const NOTE: char = '\u{E70B}';
+    pub const CLOUD: char = '\u{E753}';
+    pub const BOX: char = '\u{E7B8}';
+    pub const PULSE: char = '\u{E9D9}';
     pub const HIDE: char = '\u{ED1A}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
@@ -154,8 +159,6 @@ pub enum Drawn {
     Mark,
     /// A picture with a red frame: the app wants the user.
     Calling(Box<Drawn>),
-    /// A record with the cover in its middle, and whether it turns.
-    Disc(Option<Rc<Bitmap>>, bool),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -166,7 +169,6 @@ impl PartialEq for Drawn {
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) => true,
             (Drawn::Calling(a), Drawn::Calling(b)) => a == b,
-            (Drawn::Disc(a, x), Drawn::Disc(b, y)) => x == y && a.as_ref().map(Rc::as_ptr) == b.as_ref().map(Rc::as_ptr),
             _ => false,
         }
     }
@@ -521,36 +523,6 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
             calling(p, r);
         }
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
-        Drawn::Disc(cover, _) => {
-            use smooth_core::color::rgb;
-            let (x, y, q) = (r.cx(), r.cy(), r.h / 2.0);
-            p.circle(x, y, q - 1.0, rgb(0x151517));
-            let ring = |q: f32, w: f32, from: f32, to: f32, c: u32| p.arc(x, y, q, w, from, to, rgb(c));
-            ring(q - 1.0, 1.2, 0.0, 1.0, 0x343438);
-            let mut at = q * 0.53;
-            while at < q - 4.0 {
-                ring(at, 1.0, 0.0, 1.0, 0x242427);
-                at += 4.0;
-            }
-            // Where the light falls on it.
-            for i in 0..3 {
-                let (at, half) = (q * (0.62 + i as f32 * 0.12), 0.061 - i as f32 * 0.014);
-                ring(at, 1.3, 0.125 - half, 0.125 + half, 0x77777e);
-                ring(at, 1.3, 0.625 - half, 0.625 + half, 0x77777e);
-            }
-            let l = q * 0.94;
-            let label = r.center(l, l);
-            match cover {
-                Some(b) => {
-                    p.image(b, label, l / 2.0, 1.0);
-                    p.circle(x, y, 4.0, Color::BLACK);
-                }
-                None => {
-                    p.circle(x, y, l / 2.0, rgb(0x3b2870));
-                    p.icon(g::MUSIC, label, l * 0.4, Color::WHITE);
-                }
-            }
-        }
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

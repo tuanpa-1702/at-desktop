@@ -438,7 +438,7 @@ impl App {
                 }
             }),
             // Done by `nook_act`.
-            Act::NookOpen | Act::Nook(_) | Act::NookStep(_) | Act::NookPin | Act::NookMove | Act::NookPower(_) | Act::Hello | Act::Eyes | Act::Drink(_) | Act::DrinkUndo | Act::Airplane(_) => {}
+            Act::NookOpen | Act::Nook(_) | Act::NookPin | Act::NookMove | Act::NookPower(_) | Act::Hello | Act::Eyes | Act::PadNew | Act::PadOpen(_) | Act::PadDelete(_) | Act::ScreenSpan(_) | Act::TopBy(_) | Act::Drink(_) | Act::DrinkUndo | Act::Airplane(_) => {}
         }
     }
 
@@ -548,7 +548,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips => {}
+            Field::Search | Field::Filter | Field::Clips | Field::Pad => {}
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
                 // On another day's page a day has to be named only to mean a different one.

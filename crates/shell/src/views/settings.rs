@@ -334,14 +334,16 @@ fn rows(l: &mut List, p: Page) {
             let n = &cfg.notch;
             l.section(tr("At the top edge"));
             l.toggle(tr("Show Touch"), if cfg.bar.edge == Edge::Top { tr("Only while the bar is at the bottom") } else { "" }, n.on, |c| c.notch.on ^= true);
+            l.pick(tr("Shape"), if n.shape == TouchShape::Island { tr("A pill below the edge, as on an iPhone") } else { "" }, picks!(n.shape, notch.shape; tr("Notch") => TouchShape::Notch, tr("Dynamic Island") => TouchShape::Island));
             l.toggle(tr("Open when pointed at"), tr("Otherwise with a click"), n.hover, |c| c.notch.hover ^= true);
             l.button(tr("Place"), tr("Drag it by its date to move it"), tr("Back to the middle"), Act::Set(Rc::new(|c| c.notch.at = 0.5)));
-            if let Some(q) = l.row(tr("Opacity at rest"), tr("Less lets more of the background through"), 250.0) {
-                let v = (n.opacity - Notch::CLEAREST) / (1.0 - Notch::CLEAREST);
-                l.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), v, None, tr("Opacity at rest"), Slide::Opacity);
+            if let Some(q) = l.row(tr("Opacity"), tr("The blurred wallpaper shows through"), 250.0) {
+                let v = (n.glassy - Notch::GLASSIEST) / (1.0 - Notch::GLASSIEST);
+                l.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), v, None, tr("Opacity"), Slide::Glassy);
                 let color = l.ui.c.text;
-                l.ui.right(&smooth_core::i18n::percent((n.opacity * 100.0).round()), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                l.ui.right(&smooth_core::i18n::percent((n.glassy * 100.0).round()), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
+            l.toggle(tr("Date beside the clock"), "", n.date, |c| c.notch.date ^= true);
             l.pick(tr("The first page shows"), "", picks!(n.work, notch.work; tr("Daily") => false, tr("Work") => true));
             l.toggle(tr("Music on the bar"), tr("Touch shows what plays either way"), cfg.bar.music, |c| c.bar.music ^= true);
             l.section(tr("Eyes"));

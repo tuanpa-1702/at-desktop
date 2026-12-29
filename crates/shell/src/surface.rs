@@ -5,7 +5,7 @@ use crate::ui::{draw_sprite, Ctx, Drawn, Flow, Hello, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
 use smooth_compose::ink::{Eyes, Face, Show, Written};
-use smooth_compose::parts::{glide, soft_edges, spin, Caret, Drift, Frame, Lens, Marquee, Wave};
+use smooth_compose::parts::{glide, soft_edges, Caret, Drift, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::{Color, Palette};
@@ -568,11 +568,8 @@ impl Page {
                     }
                     if fresh {
                         // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if matches!(s.draw, Drawn::Mark | Drawn::Disc(..)) { r.h / 2.0 } else { self.ground(cx, r.h) };
+                        let ground = if matches!(s.draw, Drawn::Mark) { r.h / 2.0 } else { self.ground(cx, r.h) };
                         l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: ground, Z: 0.0 })?;
-                    }
-                    if let (Drawn::Disc(_, on), true) = (&s.draw, fresh || changed) {
-                        spin(&l.visual.cast()?, (*on && !cx.motion.reduced).then_some(Duration::from_secs(6)))?;
                     }
                     if fresh && s.magnify {
                         let (more, root) = swell(r.h, cx.st.cfg.bar.wave * k);
@@ -901,7 +898,7 @@ impl Surface {
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
-        Shape { rect: px(r, cx.scale), radius: views::radius(&cx.st.cfg.corners, &self.what, r.h) * cx.scale }
+        Shape { rect: px(r, cx.scale), radius: views::corner(cx.st, &self.what, r.h) * cx.scale }
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
@@ -933,6 +930,14 @@ impl Surface {
                 next.ring = Some(f);
             }
             next.paint(cx, &self.glass, what, r, false)?;
+            // The dot under the tabs glides over from where it was.
+            let dot = |p: &Page| p.sprites.get(views::notch::TAB).and_then(|l| l.dot.as_ref()?.at());
+            if let (Some(was), Some(to)) = (dot(&self.page), dot(&next)) {
+                if let Some(d) = next.sprites.get(views::notch::TAB).and_then(|l| l.dot.as_ref()) {
+                    d.go(was, was.h / 2.0, None, Duration::ZERO)?;
+                    d.go(to, to.h / 2.0, cx.motion.panel(), Duration::ZERO)?;
+                }
+            }
             let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
             if !into.is_zero() {
                 let (ax, ay) = self.glass.anchor();

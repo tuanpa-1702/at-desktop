@@ -116,7 +116,7 @@ impl App {
         if self.st.shot.is_some_and(|s| self.st.stash.get(s.id).is_none()) {
             self.drop_shot();
         }
-        if self.panel() == Some(&What::Clips) {
+        if self.panel() == Some(&What::Clips) || self.st.nook_shows(Nook::Clips) {
             self.list_clips();
         }
         self.unsaved.stash = true;

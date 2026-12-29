@@ -53,6 +53,10 @@ choice!(
     /// The eyes on Touch.
     EyeShape { Angry, Round, Tall, Dots }
 );
+choice!(
+    /// How Touch sits at the top: a part of the edge, or a pill below it.
+    TouchShape { Notch, Island }
+);
 choice!(EyeSize { Large, Normal, Huge });
 choice!(EyeInk { White, Red, Accent });
 choice!(EyeStay { Normal, Short, Long });
@@ -180,14 +184,17 @@ pub struct Notch {
     pub hover: bool,
     /// Where its middle is along the edge, 0–1.
     pub at: f32,
-    /// How solid it is while closed, 0.2–1. Open it is always solid.
-    pub opacity: f32,
+    pub shape: TouchShape,
+    /// How much of its colour is left over the blurred wallpaper, closed and open.
+    pub glassy: f32,
     /// The first page shows work instead of the day.
     pub work: bool,
     pub water_goal: u32,
     pub glass: u32,
     /// Say something after an hour without a drink.
     pub remind: bool,
+    /// The day beside the time.
+    pub date: bool,
     /// The pages left out, by their names in small letters.
     pub hidden: Vec<String>,
     /// Eyes that take the place of the clock now and then, while nothing else is there.
@@ -209,14 +216,15 @@ pub struct Notch {
     pub hello_size: f32,
 }
 impl Notch {
-    pub const CLEAREST: f32 = 0.2;
+    /// Below that white words could not be read over a white picture.
+    pub const GLASSIEST: f32 = 0.5;
     pub const HELLO: &'static str = "hello";
     pub const HELLO_MIN: f32 = 0.5;
     pub const HELLO_MAX: f32 = 1.6;
 }
 impl Default for Notch {
     fn default() -> Self {
-        Self { on: true, hover: true, at: 0.5, opacity: 0.55, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![], eyes: true, eye_look: EyeShape::Angry, eye_size: EyeSize::Large, eye_ink: EyeInk::White, eye_pace: EyePace::Normal, eye_stay: EyeStay::Normal, eye_rage: true, hello: true, hello_text: Notch::HELLO.into(), hello_ink: HelloInk::White, hello_pace: HelloPace::Normal, hello_size: 1.0 }
+        Self { on: true, hover: true, at: 0.5, shape: TouchShape::Notch, glassy: 0.72, date: false, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![], eyes: true, eye_look: EyeShape::Angry, eye_size: EyeSize::Large, eye_ink: EyeInk::White, eye_pace: EyePace::Normal, eye_stay: EyeStay::Normal, eye_rage: true, hello: true, hello_text: Notch::HELLO.into(), hello_ink: HelloInk::White, hello_pace: HelloPace::Normal, hello_size: 1.0 }
     }
 }
 
@@ -634,7 +642,8 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.notch.at = if self.notch.at.is_finite() { self.notch.at.clamp(0.0, 1.0) } else { 0.5 };
-        self.notch.opacity = if self.notch.opacity.is_finite() { self.notch.opacity.clamp(Notch::CLEAREST, 1.0) } else { Notch::default().opacity };
+        let g = &mut self.notch.glassy;
+        *g = if g.is_finite() { g.clamp(Notch::GLASSIEST, 1.0) } else { Notch::default().glassy };
         let h = &mut self.notch.hello_size;
         *h = if h.is_finite() { h.clamp(Notch::HELLO_MIN, Notch::HELLO_MAX) } else { 1.0 };
         // Longer ones could not be read in that time.
@@ -767,8 +776,8 @@ mod tests {
     #[test]
     fn the_notch_keeps_within_limits() {
         assert_eq!(Config::parse("").notch, Notch::default());
-        let c = Config::parse("[notch]\non = false\nat = 7.0\nglass = 0\nwater_goal = 99999\nopacity = 0.0\n");
-        assert_eq!(c.notch, Notch { on: false, at: 1.0, opacity: 0.2, glass: 50, water_goal: 6000, ..Notch::default() });
+        let c = Config::parse("[notch]\non = false\nat = 7.0\nglass = 0\nwater_goal = 99999\nglassy = 0.0\nshape = \"island\"\n");
+        assert_eq!(c.notch, Notch { on: false, at: 1.0, glassy: Notch::GLASSIEST, shape: TouchShape::Island, glass: 50, water_goal: 6000, ..Notch::default() });
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
         let c = Config::parse("[notch]\nhello_text = \"  \"\neye_look = \"dots\"\nhello_size = 9.0\neye_pace = \"frantic\"\nhello_ink = \"rainbow\"\n").notch;
         assert_eq!((c.hello_text.as_str(), c.eye_look, c.eye_pace, c.hello_ink, c.hello_size), ("hello", EyeShape::Dots, EyePace::Normal, HelloInk::Rainbow, Notch::HELLO_MAX));

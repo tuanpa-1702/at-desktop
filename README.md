@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/icon.png" width="112" alt="The AT Desktop icon"></p>
 <h1 align="center">AT Desktop</h1>
 <p align="center"><b>English</b> | <a href="README.vi.md">Tiếng Việt</a></p>
-<p align="center">A light replacement for the Windows 11 taskbar, and Touch: an island at the top edge with your day in it.<br>One file, about 31 MB of memory.</p>
+<p align="center">A light replacement for the Windows 11 taskbar, and Touch: an island at the top edge with your day in it.<br>One file, about 40 MB of memory.</p>
 <p align="center"><a href="https://github.com/tuanpa-1702/at-desktop/releases/latest"><b>Download</b></a> · <a href="CHANGELOG.md">What is new</a></p>
 
 ![Touch, open on its first page](docs/images/touch-home.png)
@@ -10,7 +10,9 @@
 
 ## Touch
 
-At rest it shows the time, what plays or the timer, and lets the background through. Point at it and it opens on its first page; move away and it closes. Turn the pages with two fingers on the touchpad, the wheel, the arrows or the dots, and switch off those you do not need.
+At rest it shows the time, what plays or the timer. Point at it and it opens on its first page; move away and it closes. Choose a page from the row of tabs, or turn them with the wheel or two fingers on the touchpad, and switch off those you do not need. It is a notch in the edge, or a pill below it as on an iPhone.
+
+![Touch as a Dynamic Island](docs/images/touch-island.png)
 
 While nothing plays, a pair of eyes takes the place of the clock now and then. After unlocking, Touch writes hello, or whatever you want it to say.
 
@@ -20,13 +22,19 @@ While nothing plays, a pair of eyes takes the place of the clock now and then. A
 
 | Music | Control Center |
 |---|---|
-| ![A record, the song and a wavy progress line](docs/images/touch-music.png) | ![Brightness, volume, Wi-Fi, Bluetooth and more](docs/images/touch-control.png) |
-| **Weather** | **Water** |
-| ![The temperature now and the next days](docs/images/touch-weather.png) | ![How much was drunk today and in the last week](docs/images/touch-water.png) |
-| **Calendar**, with Vietnamese lunar dates | **Focus** |
-| ![A month with lunar dates](docs/images/touch-calendar.png) | ![A timer for focused work](docs/images/touch-focus.png) |
+| ![The cover, the song and a wavy progress line](docs/images/touch-music.png) | ![Volume, brightness, Wi-Fi, Bluetooth and more](docs/images/touch-control.png) |
+| **Calendar, with Vietnamese lunar dates** | **Notes** |
+| ![The appointments of a day and the month](docs/images/touch-calendar.png) | ![A list of notes and the one that is open](docs/images/touch-notes.png) |
+| **Search** | **Clipboard** |
+| ![Apps and files that fit what was typed](docs/images/touch-search.png) | ![What was copied, on cards](docs/images/touch-clips.png) |
+| **System** | **Screen time** |
+| ![Processor, memory, disk and network as lines](docs/images/touch-system.png) | ![A month of screen time and the apps used most](docs/images/touch-screen.png) |
+| **Notifications** | **Weather** |
+| ![Notifications with Do not disturb](docs/images/touch-alerts.png) | ![The temperature now and the next days](docs/images/touch-weather.png) |
+| **Water** | **Focus** |
+| ![How much was drunk today and in the last week](docs/images/touch-water.png) | ![A timer for focused work](docs/images/touch-focus.png) |
 
-There are pages for to-dos, files, what you copied and the system as well, and the first page has a side for work:
+There are pages for to-dos, files, assistants and pictures for the desktop as well, and the first page has a side for work:
 
 ![The first page with focus, to-dos and system](docs/images/touch-work.png)
 
@@ -69,7 +77,8 @@ Needs Windows 11 on x64. It has run on build 26300.
 | | |
 |---|---|
 | Everything about Touch | *Settings → Touch* |
-| How much of the background Touch lets through | *Settings → Touch → Opacity at rest* |
+| A notch or a Dynamic Island | *Settings → Touch → Shape* |
+| How much of the wallpaper shows through Touch | *Settings → Touch → Opacity* |
 | Music on the bar, or only on Touch | *Settings → Bar → Music on the bar* |
 | The eyes on Touch | *Settings → Touch → Eyes* |
 | What Touch says after unlocking | *Settings → Touch → Hello* |
@@ -106,6 +115,8 @@ cargo build --release -p smooth-shell
 The program is then `target\release\ATDesktop.exe`. [docs/DESIGN.md](docs/DESIGN.md) explains how it works inside. The pictures of Touch and the settings here were drawn by the program itself, with made-up data: `ATDesktop.exe --render notch-home out.png`.
 
 ## Origin and licence
+
+The arrangement of the pages of Touch follows [PixelPerch](https://github.com/Rover1218/PixelPerch) by Rover1218 (MIT); the code is our own.
 
 AT Desktop continues T taskbar, a modified version of [Smooth 0.6.0](https://github.com/fursonek/smooth) by fursonek and contributors, who wrote most of it. What is different is listed in [CHANGELOG.md](CHANGELOG.md).
 

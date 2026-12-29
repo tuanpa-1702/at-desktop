@@ -6,7 +6,6 @@ use crate::surface::{px, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
-use smooth_compose::glass::fade;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
 use smooth_compose::{Backdrop, Bitmap, Gfx, Glass, GlassStyle, Layer, Shape, Thumbs};
@@ -175,7 +174,7 @@ pub struct Overlay {
     /// The line under the pointer: the one behind this part.
     pub grip: Option<usize>,
     /// The notch, with the hollow corners beside it.
-    nook: Option<(Surface, [Layer; 2])>,
+    nook: Option<Surface>,
     /// How solid it was last told to be.
     nook_solid: Option<f32>,
     pop: Option<Surface>,
@@ -535,10 +534,10 @@ impl Overlay {
         }
         let what = What::Notch(st.nook_open.then_some(st.nook));
         let (w, h) = views::size(st, &self.gfx.shared, self.ctx, &what);
-        let r = rect((notch::middle(st, self.ctx.w) - w / 2.0).round(), -notch::TOP, w, h);
+        let r = rect((notch::middle(st, self.ctx.w) - w / 2.0).round(), notch::upper(st), w, h);
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens, pal: notch::palette(st) };
         match &mut self.nook {
-            Some((s, _)) => {
+            Some(s) => {
                 let spring = if st.nook_held {
                     None
                 } else if w < s.rect.w || h < s.rect.h {
@@ -550,20 +549,16 @@ impl Overlay {
             }
             None => {
                 let s = Surface::new(&cx, &self.style, (self.m.w as f32, self.m.h as f32), &what, r, (0.5, 0.0))?;
-                let ears = s.glass.ears((notch::EAR * self.scale).round(), self.scale, notch::BASE)?;
                 self.nooks.Children()?.InsertAtTop(&s.glass.root)?;
                 s.glass.show()?;
-                self.nook = Some((s, ears));
+                self.nook = Some(s);
             }
         }
-        let solid = if st.nook_open || st.greets() { 1.0 } else { st.cfg.notch.opacity };
+        let solid = st.cfg.notch.glassy;
         let was = self.nook_solid.replace(solid);
-        if let Some((s, ears)) = self.nook.as_ref().filter(|_| was != Some(solid)) {
+        if let Some(s) = self.nook.as_ref().filter(|_| was != Some(solid)) {
             let time = if was.is_some() { motion.popover() } else { Duration::ZERO };
-            s.glass.thin(solid, !matches!(self.style.backdrop, Backdrop::Live), time)?;
-            for e in ears {
-                fade(&e.visual, None, solid, time, Duration::ZERO)?;
-            }
+            s.glass.thin(solid, time)?;
         }
         self.nooks.SetIsVisible(!self.kept_off)
     }
@@ -801,11 +796,16 @@ impl Overlay {
         }
         for s in self.bar.iter().filter(|b| self.side.shows(b.0)).map(|b| &b.1).chain([&self.pop, &self.sheet, &self.menu].into_iter().flatten()) {
             let r = px(s.rect, k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&st.cfg.corners, &s.what, s.rect.h) * k) as i32));
+            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::corner(st, &s.what, s.rect.h) * k) as i32));
         }
-        if let Some((s, _)) = self.nook.as_ref().filter(|_| self.hangs()) {
+        if let Some(s) = self.nook.as_ref().filter(|_| self.hangs()) {
             let r = px(s.rect, k);
-            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(&st.cfg.corners, &s.what, s.rect.h) * k) as i32));
+            if r.y > 0.0 {
+                // The pointer need not stop short of the edge to meet the pill.
+                let q = (views::corner(st, &s.what, s.rect.h) * k).min(r.w / 2.0);
+                v.push(((r.x + q) as i32, 0, (r.right() - q) as i32, (r.y + q) as i32, 0));
+            }
+            v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::corner(st, &s.what, s.rect.h) * k) as i32));
         }
         if v != self.region {
             let bounds = smooth_core::layout::input_bounds(&v, self.m.w, self.m.h);
@@ -845,7 +845,7 @@ impl Overlay {
                 }
             }
         }
-        if self.nook.as_mut().is_some_and(|n| std::mem::take(&mut n.0.swapped)) {
+        if self.nook.as_mut().is_some_and(|n| std::mem::take(&mut n.swapped)) {
             out.push(Slot::Nook);
         }
         for s in [&mut self.tip, &mut self.cargo].into_iter().flatten() {
@@ -858,7 +858,7 @@ impl Overlay {
             Slot::Menu => self.menu.as_ref(),
             Slot::Sheet => self.sheet.as_ref(),
             Slot::Pop => self.pop.as_ref(),
-            Slot::Nook => self.nook.as_ref().filter(|_| self.hangs()).map(|n| &n.0),
+            Slot::Nook => self.nook.as_ref().filter(|_| self.hangs()),
             Slot::Bar(i) => self.bar.iter().find(|b| b.0 == i).map(|b| &b.1),
         }
     }
@@ -869,7 +869,7 @@ impl Overlay {
             Slot::Menu => self.menu.as_mut(),
             Slot::Sheet => self.sheet.as_mut(),
             Slot::Pop => self.pop.as_mut(),
-            Slot::Nook => self.nook.as_mut().map(|n| &mut n.0),
+            Slot::Nook => self.nook.as_mut(),
             Slot::Bar(i) => self.bar.iter_mut().find(|b| b.0 == i).map(|b| &mut b.1),
         }?;
         Some(f(&cx, surface))
@@ -883,6 +883,9 @@ impl Overlay {
         slots.into_iter().find_map(|s| {
             let f = self.surface(s)?;
             let below = || {
+                if s == Slot::Nook {
+                    return (y >= 0.0 && y < f.rect.y && x >= f.rect.x && x < f.rect.right()).then(|| (x - f.rect.x, 1.0));
+                }
                 let What::Island(i) = f.what else { return None };
                 self.to_the_edge(st, i, f.rect).contains(x, y).then(|| ((x - f.rect.x).min(f.rect.w - 1.0), f.rect.h / 2.0))
             };
@@ -918,12 +921,12 @@ impl Overlay {
         for (_, s) in &self.bar {
             s.page.levels(v, time);
         }
-        if let Some((s, _)) = &self.nook {
+        if let Some(s) = &self.nook {
             s.page.levels(v, time);
         }
     }
     pub fn has_wave(&self) -> bool {
-        self.bar.iter().any(|b| self.side.shows(b.0) && b.1.page.has_wave()) || self.hangs() && self.nook.as_ref().is_some_and(|n| n.0.page.has_wave())
+        self.bar.iter().any(|b| self.side.shows(b.0) && b.1.page.has_wave()) || self.hangs() && self.nook.as_ref().is_some_and(|n| n.page.has_wave())
     }
 
     /// Send islands over the edge (`false`) or bring them back (`true`), in a wave that starts at
@@ -1128,7 +1131,7 @@ impl Overlay {
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             soon(s.tick(now));
         }
-        if let Some((s, _)) = &mut self.nook {
+        if let Some(s) = &mut self.nook {
             soon(s.tick(now));
         }
         self.leaving.retain_mut(|(s, c)| {

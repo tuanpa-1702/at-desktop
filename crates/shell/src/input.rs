@@ -185,7 +185,7 @@ impl App {
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
-                self.place_caret(n, slot, f, x, true);
+                self.place_caret(n, slot, f, (x, y), true);
             }
             Grab::App(..) => self.drag_app(n, x),
             Grab::Island(i) => {
@@ -414,7 +414,7 @@ impl App {
                 if slot == Slot::Nook {
                     self.nook_type(h);
                 }
-                self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
+                self.place_caret(n, slot, *f, (x, y), win::held(VK_SHIFT));
                 Grab::Text(*f, slot)
             }
             _ => {
@@ -584,7 +584,7 @@ impl App {
                     self.dirty |= topic::MEDIA;
                 }
             }
-            Slide::Opacity => self.set(|c| c.notch.opacity = ((Notch::CLEAREST + (1.0 - Notch::CLEAREST) * v) * 100.0).round() / 100.0),
+            Slide::Glassy => self.set(|c| c.notch.glassy = ((Notch::GLASSIEST + (1.0 - Notch::GLASSIEST) * v) * 100.0).round() / 100.0),
             Slide::Hello => self.set(|c| c.notch.hello_size = ((Notch::HELLO_MIN + (Notch::HELLO_MAX - Notch::HELLO_MIN) * v) * 20.0).round() / 20.0),
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::Corner(k) => self.set(|c| c.corners.set(*k, k.most() * v)),
@@ -761,13 +761,18 @@ impl App {
         }
         self.dirty |= topic::EDIT;
     }
-    fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
+    fn place_caret(&mut self, n: usize, slot: Slot, f: Field, (x, y): (f32, f32), select: bool) {
         if self.composing() {
             self.cancel_ime();
         }
-        let Some((left, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.x + s.rect.x, q))) else { return };
+        let Some((left, top, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.x + s.rect.x, r.y + s.rect.y, q))) else { return };
         let sh = self.gfx.shared.clone();
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
+        if f == Field::Pad {
+            t.place(crate::views::pages::pad_at(&sh, &t.text, t.caret, x - left, y - top), select);
+            self.dirty |= topic::EDIT;
+            return;
+        }
         let shown = if f == Field::WifiPassword { "•".repeat(t.len()) } else { t.text.clone() };
         t.place(sh.char_at(&shown, size, 400, x - left), select);
         self.dirty |= topic::EDIT;
@@ -797,7 +802,11 @@ impl App {
             }
             VK_V if ctrl => {
                 if let Some(clipboard::Clip::Text(s)) = clipboard::read(host) {
-                    t.insert(&s);
+                    if f == Field::Pad {
+                        t.insert_lines(&s);
+                    } else {
+                        t.insert(&s);
+                    }
                 }
             }
             _ => return false,
@@ -863,6 +872,7 @@ impl App {
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
+            Field::Pad => self.pad_changed(),
             _ => {}
         }
     }
@@ -879,11 +889,24 @@ impl App {
         if self.nook_typing() && k == VK_ESCAPE {
             return self.close_nook();
         }
+        if self.nook_typing() && self.st.field == Some(Field::Pad) && matches!(k, VK_RETURN | VK_UP | VK_DOWN) {
+            let sh = self.gfx.shared.clone();
+            let Some(t) = self.st.drafts.get_mut(&Field::Pad) else { return };
+            if k == VK_RETURN {
+                t.insert_lines("\n");
+                self.edited(Field::Pad);
+            } else {
+                t.place(crate::views::pages::pad_step(&sh, &t.text, t.caret, if k == VK_UP { -1 } else { 1 }), shift);
+            }
+            self.dirty |= topic::EDIT;
+            return;
+        }
         if self.shown.panel.is_none() && self.shown.menu.is_none() && !self.nook_typing() {
             return;
         }
         let menu = self.shown.menu.is_some();
-        let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
+        let on_nook = self.nook_typing() && self.st.field == Some(Field::Search);
+        let searching = (on_nook || self.panel() == Some(&What::Start)) && !self.st.draft(Field::Search).trim().is_empty();
         match k {
             VK_ESCAPE if menu => return self.close_menu(),
             VK_ESCAPE => {
@@ -906,7 +929,7 @@ impl App {
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+                let n = self.st.results.len().min(if on_nook { crate::views::pages::FOUND } else { crate::views::start::ROWS });
                 if n > 0 {
                     self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
                     self.dirty |= topic::SEARCH;
@@ -918,6 +941,9 @@ impl App {
                     let hit = self.st.results.get(self.st.selected).cloned();
                     if let Some(h) = hit {
                         let admin = h.more.iter().find(|m| ctrl && matches!(m.2, Act::Admin(_))).map(|m| m.2.clone());
+                        if on_nook {
+                            self.close_nook();
+                        }
                         self.act(admin.unwrap_or(h.act), self.keyboard());
                     }
                 } else if let Some(f) = self.st.field {

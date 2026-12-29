@@ -112,11 +112,17 @@ impl TextBox {
     }
     pub fn insert(&mut self, s: &str) {
         // One line only: pasted line breaks become spaces.
-        let clean = Self::clean_line(s);
-        let (a, b) = self.selection();
         // Nothing that is typed here is longer; a whole log pasted by mistake is.
-        const MOST: usize = 2000;
-        let clean: String = clean.chars().take(MOST.saturating_sub(self.len() - (b - a))).collect();
+        self.put(&Self::clean_line(s), 2000);
+    }
+    /// For a page of notes, which has lines.
+    pub fn insert_lines(&mut self, s: &str) {
+        let clean: String = s.replace("\r\n", "\n").chars().map(|c| if c.is_control() && c != '\n' { ' ' } else { c }).collect();
+        self.put(&clean, 10_000);
+    }
+    fn put(&mut self, clean: &str, most: usize) {
+        let (a, b) = self.selection();
+        let clean: String = clean.chars().take(most.saturating_sub(self.len() - (b - a))).collect();
         self.replace(a, b, &clean);
     }
     fn to(&self, m: Move) -> usize {
@@ -212,6 +218,10 @@ mod tests {
         assert_eq!(t.caret, 4);
         t.delete(Move::WordRight);
         assert_eq!(t.text, "one 3");
+        let mut n = TextBox::new("x");
+        n.insert_lines("\n");
+        n.insert_lines("a\r\nb\tc");
+        assert_eq!((n.text.as_str(), n.caret), ("x\na\nb c", 7));
         t.insert("a\r\nb");
         assert_eq!(t.text, "one a b3");
     }

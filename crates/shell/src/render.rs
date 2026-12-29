@@ -163,6 +163,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "switcher" => What::Switcher,
         "notch" => What::Notch(None),
+        "notch-island" => {
+            st.cfg.notch.shape = smooth_core::config::TouchShape::Island;
+            What::Notch(None)
+        }
+        "notch-island-open" => {
+            st.cfg.notch.shape = smooth_core::config::TouchShape::Island;
+            What::Notch(Some(Nook::Home))
+        }
         "notch-eyes" | "notch-rage" | "notch-round" | "notch-tall" | "notch-dots" => {
             use smooth_core::config::EyeShape as E;
             st.track = None;
@@ -259,6 +267,20 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                     let town = |n: &str, r: &str| Town { name: n.into(), region: r.into(), lat: 0.0, lon: 0.0 };
                     st.towns = vec![town("Hanoi", "Hanoi, Vietnam"), town("Hanover", "Lower Saxony, Germany")];
                     Nook::Weather
+                }
+                "found" => {
+                    st.drafts.insert(Field::Search, TextBox::new("no"));
+                    st.results = crate::search::results(st, "no");
+                    Nook::Search
+                }
+                "month" => {
+                    st.screen_span = 2;
+                    Nook::Screen
+                }
+                "clips" => {
+                    copy(st);
+                    st.clips = st.stash.find("", st.sort);
+                    Nook::Clips
                 }
                 p => Nook::ALL.into_iter().find(|n| format!("{n:?}").to_lowercase() == p)?,
             })),
@@ -406,7 +428,7 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                 sprites.push(serde_json::json!({ "key": s.key, "at": four(s.r), "file": name }));
             }
             let view = serde_json::json!({
-                "file": file(""), "at": four(r), "radius": views::radius(&st.cfg.corners, &what, r.h), "sprites": sprites,
+                "file": file(""), "at": four(r), "radius": views::corner(&st, &what, r.h), "sprites": sprites,
                 "ring": out.ring.map(|(r, q)| serde_json::json!([r.x, r.y, r.w, r.h, q])),
                 "wave": out.wave.map(|(r, c)| serde_json::json!({ "at": four(r), "colour": hex(c) })),
                 "caret": out.caret.map(four),
@@ -542,23 +564,20 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 for (i, r) in all {
                     let r = r.offset(0.0, h - ctx.h);
                     let what = What::Island(i);
-                    glass(p, st, r, views::radius(&st.cfg.corners, &what, r.h));
+                    glass(p, st, r, views::corner(st, &what, r.h));
                     view(p, st, ctx, &what, r);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
                 if matches!(x, What::Notch(_)) {
-                    // It hangs from the edge.
-                    let (r, q) = (r.offset(0.0, -40.0 - views::notch::TOP), views::notch::EAR);
-                    let c = views::notch::BASE.alpha(if *x == What::Notch(None) && !st.greets() && !views::notch::watches(&st) { st.cfg.notch.opacity } else { 1.0 });
-                    p.fill(r, views::radius(&st.cfg.corners, x, r.h), c);
-                    p.ear(rect(r.x - q, 0.0, q, q), true, c);
-                    p.ear(rect(r.right(), 0.0, q, q), false, c);
+                    // It hangs from the edge, or a little below it.
+                    let r = r.offset(0.0, views::notch::upper(st) - 40.0);
+                    p.fill(r, views::corner(st, x, r.h), views::notch::BASE.alpha(st.cfg.notch.glassy));
                     view(p, st, ctx, x, r);
                     return;
                 }
-                glass(p, st, r, views::radius(&st.cfg.corners, x, r.h));
+                glass(p, st, r, views::corner(st, x, r.h));
                 view(p, st, ctx, x, r);
             }
         }
@@ -726,6 +745,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         st.stash.push(k, utc - t, None);
     }
     st.stash.items[1].pinned = true;
+    let pad = |t: &str, ago| smooth_core::store::Pad { text: t.into(), at: os::util::now() - ago };
+    st.pads = vec![pad("Trip to the hills\n\nTickets: coach B, seats 14 and 15\nTake: torch, rain jacket, charger\n\nAsk Mira about the guest house", 130), pad("Shopping", 4000), pad("Books to read", 90000)];
+    st.drafts.insert(Field::Pad, TextBox::new(&st.pads[0].text));
+    st.past = (0..40).map(|i| (0.8 + 0.03 * (i as f32 * 0.3).sin(), 0.25 + 0.2 * (i as f32 * 0.9).sin())).collect();
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];

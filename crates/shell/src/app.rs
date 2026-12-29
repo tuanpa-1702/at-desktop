@@ -121,6 +121,7 @@ pub struct Unsaved {
     pub stash: bool,
     pub screen: bool,
     pub water: bool,
+    pub pads: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -277,6 +278,7 @@ impl App {
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.todos = store::load(&file("todos.json"));
+        st.pads = store::load(&file("notes.json"));
         st.own = store::load(&file("events.json"));
         st.stash = store::load(&file("stash.json"));
         st.screen = store::load(&file("screen.json"));
@@ -603,11 +605,11 @@ impl App {
                 let disk_bar = bar && self.st.cfg.bar.order.contains(&Island::Disk);
                 let ask = StatsAsk {
                     disks: widget == Some(Island::Disk) || disk_bar || self.st.nook_shows(Nook::System),
-                    disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
+                    disk_activity: widget == Some(Island::Disk) || self.st.nook_shows(Nook::System) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
                     top: match widget {
                         Some(Island::Memory) => Some(true),
                         Some(Island::Cpu) => Some(false),
-                        _ => None,
+                        _ => self.st.nook_shows(Nook::System).then_some(self.st.top_mem),
                     },
                 };
                 let _ = self.to.stats.send(ask);
@@ -1082,6 +1084,11 @@ impl App {
                 while st.cpu.len() > 60 {
                     st.cpu.pop_front();
                 }
+                let busy = s.disks.iter().map(|d| d.busy).fold(0.0, f32::max);
+                st.past.push_back((s.mem_used as f32 / s.mem_total.max(1) as f32, busy));
+                while st.past.len() > 60 {
+                    st.past.pop_front();
+                }
                 while st.traffic.len() > 60 {
                     st.traffic.pop_front();
                 }
@@ -1444,7 +1451,7 @@ impl App {
         self.later(Tick::Apps, ms);
     }
     fn refresh_search(&mut self) {
-        if self.panel() != Some(&What::Start) {
+        if self.panel() != Some(&What::Start) && !self.st.nook_shows(Nook::Search) {
             return;
         }
         let q = self.st.draft(Field::Search).to_string();
@@ -1669,7 +1676,7 @@ impl App {
         let _ = self.to.light.send(power::Cmd::Refresh);
     }
     /// Give the time since the last look to the app that was in front, unless nobody was there.
-    fn screen_time(&mut self) {
+    pub fn screen_time(&mut self) {
         let now = util::now();
         let secs = now - self.used.1;
         self.used.1 = now;
@@ -2279,6 +2286,9 @@ impl App {
         }
         if u.todos {
             ok &= store::save(&file("todos.json"), &st.todos).is_ok();
+        }
+        if u.pads {
+            ok &= store::save(&file("notes.json"), &st.pads).is_ok();
         }
         if u.own {
             ok &= store::save(&file("events.json"), &st.own).is_ok();

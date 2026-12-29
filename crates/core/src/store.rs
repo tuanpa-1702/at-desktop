@@ -84,6 +84,14 @@ pub struct Todo {
     pub day: Date,
 }
 
+/// Something written down. `at`: when that was, in seconds since 1970.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pad {
+    pub text: String,
+    pub at: i64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OwnEvent {
     pub title: String,
@@ -104,6 +112,21 @@ impl ScreenTime {
     }
     pub fn total(&self, day: Date) -> i64 {
         self.days.get(&day.key()).map_or(0, |d| d.values().sum())
+    }
+    /// All of some days in a row.
+    pub fn sum(&self, from: Date, days: i64) -> i64 {
+        (0..days).map(|i| self.total(from.add(i))).sum()
+    }
+    /// The apps used most in these days.
+    pub fn most(&self, from: Date, days: i64, n: usize) -> Vec<(String, i64)> {
+        let mut all: BTreeMap<&String, i64> = BTreeMap::new();
+        for (app, s) in (0..days).filter_map(|i| self.days.get(&from.add(i).key())).flatten() {
+            *all.entry(app).or_default() += s;
+        }
+        let mut v: Vec<_> = all.into_iter().map(|(a, s)| (a.clone(), s)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v.truncate(n);
+        v
     }
     pub fn top(&self, day: Date, n: usize) -> Vec<(String, i64)> {
         let mut v: Vec<_> = self.days.get(&day.key()).into_iter().flatten().map(|(a, s)| (a.clone(), *s)).collect();
@@ -210,6 +233,12 @@ mod tests {
     }
     #[test]
     fn screen_time() {
+        let mut s = ScreenTime::default();
+        let d = Date::new(2026, 3, 30);
+        for (i, app, secs) in [(0, "a", 10), (1, "b", 25), (2, "a", 20), (9, "c", 99)] {
+            s.add(d.add(i), app, secs);
+        }
+        assert_eq!((s.sum(d, 7), s.most(d, 7, 5)), (55, vec![("a".to_string(), 30), ("b".to_string(), 25)]));
         let mut s = ScreenTime::default();
         let d = Date::new(2026, 12, 24);
         s.add(d.add(-100), "Old", 5);

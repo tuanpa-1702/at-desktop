@@ -4,6 +4,7 @@ pub mod clips;
 pub mod home;
 pub mod menu;
 pub mod notch;
+pub mod pages;
 pub mod quick;
 pub mod settings;
 pub mod start;
@@ -102,7 +103,7 @@ pub fn topics(w: &What) -> u32 {
         What::Menu(_) => VIEW,
         What::Tip(_) => 0,
         What::Notch(None) => CLOCK | MEDIA | TIMER | VIEW,
-        What::Notch(Some(_)) => CLOCK | MEDIA | TIMER | VIEW | SOUND | NET | POWER | STATS | WEATHER | AGENDA | LISTS | EDIT | ICONS,
+        What::Notch(Some(_)) => CLOCK | MEDIA | TIMER | VIEW | SOUND | NET | POWER | STATS | WEATHER | AGENDA | LISTS | EDIT | ICONS | SEARCH | NOTES | SCREEN | WALL | APPS,
         What::Settings(_) | What::Welcome(_) => VIEW | EDIT | ICONS | UPDATE,
     }
 }
@@ -192,13 +193,17 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
     t.starts_with('#').then(|| smooth_core::color::Color::parse(t)).flatten()
 }
 
+/// Corner radius of the glass of anything.
+pub fn corner(st: &State, w: &What, h: f32) -> f32 {
+    match w {
+        What::Notch(p) => notch::radius(st, p.is_some(), h),
+        w => radius(&st.cfg.corners, w, h),
+    }
+}
 /// Corner radius of the glass. The smaller kinds keep their share of what is set for the big ones.
-pub fn radius(c: &Corners, w: &What, h: f32) -> f32 {
+fn radius(c: &Corners, w: &What, h: f32) -> f32 {
     use smooth_core::config::Island as I;
     let r = match w {
-        // It grows for a moment to say hello, and for the eyes.
-        What::Notch(None) => ((h - notch::TOP) * 0.4375).clamp(14.0, 34.0),
-        What::Notch(Some(_)) => 38.0,
         What::Island(I::Apps) => c.apps,
         What::Island(I::Pill) => c.pill,
         What::Island(_) => c.islands,
@@ -247,7 +252,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         What::Quick(q) => quick::body(ui, *q),
         What::Settings(p) => settings::body(ui, *p),
         What::Update => update::body(ui),
-        What::Notch(Some(p)) => notch::body(ui, *p),
+        What::Notch(Some(p)) => pages::body(ui, *p),
         What::Widget(_) | What::Weather | What::Windows(_) => widgets::body(ui, w),
         _ => {}
     }

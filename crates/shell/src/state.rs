@@ -9,7 +9,7 @@ use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
 use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
-use smooth_core::store::{OwnEvent, ScreenTime, Todo, Water};
+use smooth_core::store::{OwnEvent, Pad, ScreenTime, Todo, Water};
 use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
 use smooth_platform as os;
@@ -55,18 +55,28 @@ pub enum Nook {
     #[default]
     Home,
     Music,
+    Search,
+    Ai,
     Calendar,
-    Water,
     Tasks,
-    Focus,
-    Shelf,
-    Clips,
-    System,
-    Control,
+    Notes,
     Weather,
+    Focus,
+    Water,
+    Walls,
+    Shelf,
+    System,
+    Screen,
+    Clips,
+    Alerts,
+    Control,
 }
 impl Nook {
-    pub const ALL: [Nook; 11] = [Nook::Home, Nook::Music, Nook::Calendar, Nook::Water, Nook::Tasks, Nook::Focus, Nook::Shelf, Nook::Clips, Nook::System, Nook::Control, Nook::Weather];
+    #[rustfmt::skip]
+    pub const ALL: [Nook; 17] = [
+        Nook::Home, Nook::Music, Nook::Search, Nook::Ai, Nook::Calendar, Nook::Tasks, Nook::Notes, Nook::Weather, Nook::Focus,
+        Nook::Water, Nook::Walls, Nook::Shelf, Nook::System, Nook::Screen, Nook::Clips, Nook::Alerts, Nook::Control,
+    ];
     /// What the settings file calls it.
     pub fn key(self) -> String {
         format!("{self:?}").to_lowercase()
@@ -145,6 +155,14 @@ pub enum Field {
     Clips,
     /// What Touch says after unlocking.
     Hello,
+    /// A page of notes. The only one with more than one line.
+    Pad,
+}
+impl Field {
+    /// Those that Touch has. It takes the keyboard for them.
+    pub fn on_nook(self) -> bool {
+        matches!(self, Field::Todo | Field::Town | Field::Search | Field::Agenda | Field::Clips | Field::Pad)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -157,8 +175,8 @@ pub enum Slide {
     IconSize,
     Wave,
     Corner(Corner),
-    /// How solid Touch is while closed.
-    Opacity,
+    /// How solid Touch is.
+    Glassy,
     Hello,
 }
 
@@ -273,7 +291,6 @@ pub enum Act {
     // On the notch.
     NookOpen,
     Nook(Nook),
-    NookStep(i32),
     NookPin,
     /// Its date can be dragged; a click on it does nothing.
     NookMove,
@@ -282,6 +299,13 @@ pub enum Act {
     Hello,
     /// Show the eyes now.
     Eyes,
+    PadNew,
+    PadOpen(usize),
+    PadDelete(usize),
+    /// A day, seven days or a month of screen time.
+    ScreenSpan(u8),
+    /// The programs that need most memory, or most of the processor.
+    TopBy(bool),
     Drink(u32),
     DrinkUndo,
     /// Wi-Fi and Bluetooth together.
@@ -441,6 +465,9 @@ pub struct State {
     pub cpu: VecDeque<f32>,
     pub traffic: VecDeque<(f32, f32)>,
     pub top: Vec<os::stats::Process>,
+    /// How full the memory was and how busy the disks.
+    pub past: VecDeque<(f32, f32)>,
+    pub top_mem: bool,
 
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
@@ -481,6 +508,10 @@ pub struct State {
     /// Which of them, in search, in that list and in the switcher.
     pub selected: usize,
     pub screen_day: i64,
+    pub screen_span: u8,
+    pub pads: Vec<Pad>,
+    /// The one that is open.
+    pub pad: usize,
     pub wifi_ask: Option<String>,
     pub switch: Vec<isize>,
     pub monitor: isize,
@@ -545,6 +576,8 @@ impl State {
             cpu: Default::default(),
             traffic: Default::default(),
             top: vec![],
+            past: Default::default(),
+            top_mem: false,
             notes: vec![],
             notes_denied: false,
             toast: None,
@@ -577,6 +610,9 @@ impl State {
             sort: Sort::All,
             selected: 0,
             screen_day: 0,
+            screen_span: 0,
+            pads: vec![],
+            pad: 0,
             wifi_ask: None,
             switch: vec![],
             monitor: 0,

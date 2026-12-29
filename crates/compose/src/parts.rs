@@ -259,17 +259,6 @@ impl Drift {
     }
 }
 
-/// Turn a visual around its middle for as long as `time` is given, one round in that time. It stops where it is.
-pub fn spin(v: &Visual, time: Option<Duration>) -> Result<()> {
-    let Some(t) = time else { return v.StopAnimation(h!("RotationAngleInDegrees")) };
-    let c = v.Compositor()?;
-    let a = c.CreateScalarKeyFrameAnimation()?;
-    a.InsertExpressionKeyFrameWithEasingFunction(1.0, h!("this.StartingValue + 360"), &c.CreateLinearEasingFunction()?)?;
-    a.SetDuration(span(t))?;
-    a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
-    v.StartAnimation(h!("RotationAngleInDegrees"), &a)
-}
-
 /// Let a strip of scrolled content fade out at the edges of its view instead of being cut off.
 /// `scroller` moves the strips, `y` is the strip's place on it, `view` and `total` are heights.
 pub fn soft_edges(gfx: &Gfx, strip: &Layer, scroller: &Visual, y: f32, view: f32, total: f32, soft: f32) -> Result<()> {

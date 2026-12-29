@@ -438,7 +438,7 @@ impl App {
                 }
             }),
             // Done by `nook_act`.
-            Act::NookOpen | Act::Nook(_) | Act::NookStep(_) | Act::NookPin | Act::NookMove | Act::NookPower(_) | Act::Drink(_) | Act::DrinkUndo | Act::Airplane(_) => {}
+            Act::NookOpen | Act::Nook(_) | Act::NookStep(_) | Act::NookPin | Act::NookMove | Act::NookPower(_) | Act::Hello | Act::Eyes | Act::Drink(_) | Act::DrinkUndo | Act::Airplane(_) => {}
         }
     }
 
@@ -624,7 +624,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::Hello => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -634,6 +634,7 @@ impl App {
         match f {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
+            Field::Hello => self.set(|c| c.notch.hello_text = t),
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();

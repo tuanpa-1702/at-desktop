@@ -5,7 +5,8 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
 use smooth_core::color::{rgb, Color, Palette};
-use smooth_core::config::Config;
+use smooth_compose::ink::{Face, Line, RAGE};
+use smooth_core::config::{Config, EyeInk, EyeShape, EyeSize, HelloInk, HelloPace, Notch};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{capital, language_code, month, month_year, tr, weekday, weekday_short};
@@ -21,6 +22,8 @@ pub const TOP: f32 = 40.0;
 pub const EAR: f32 = 12.0;
 pub const REST_H: f32 = 32.0;
 const W: f32 = 580.0;
+/// While it says hello.
+const HELLO_H: f32 = 118.0;
 /// The first page has room for more.
 pub const WIDE: f32 = 840.0;
 const H: f32 = 212.0;
@@ -59,7 +62,15 @@ pub fn palette(st: &State) -> Palette {
 
 pub fn size(st: &State, page: Option<Nook>) -> (f32, f32) {
     match page {
+        None if st.greets() => {
+            let k = st.cfg.notch.hello_size;
+            ((if line_of(&st.cfg.notch.hello_text).is_some() { 296.0 } else { 340.0 } * k).round(), TOP + (HELLO_H * k).round())
+        }
         None if music(st) || st.timer.is_some() => (196.0, TOP + REST_H),
+        None if watches(st) => {
+            let f = face(st);
+            ((f.width() + 52.0).max(128.0).round(), TOP + (f.height() + 13.0).max(REST_H).round())
+        }
         None => (128.0, TOP + REST_H),
         Some(Nook::Home) => (WIDE, TOP + H),
         Some(_) => (W, TOP + H),
@@ -73,6 +84,91 @@ pub fn middle(st: &State, w: f32) -> f32 {
     } else {
         (w * st.cfg.notch.at).clamp(half, w - half).round()
     }
+}
+
+/// "hello" in one stroke, from the left to the right.
+static HELLO: Line = Line {
+    from: (4.0, 100.0),
+    curves: &[
+        [20.0, 92.0, 48.0, 58.0, 52.0, 28.0],
+        [54.0, 10.0, 43.0, 3.0, 37.0, 18.0],
+        [30.0, 38.0, 28.0, 76.0, 24.0, 104.0],
+        [28.0, 84.0, 42.0, 60.0, 55.0, 60.0],
+        [67.0, 61.0, 58.0, 84.0, 59.0, 95.0],
+        [60.0, 106.0, 72.0, 105.0, 82.0, 97.0],
+        [96.0, 88.0, 112.0, 74.0, 109.0, 64.0],
+        [105.0, 55.0, 90.0, 60.0, 88.0, 80.0],
+        [86.0, 99.0, 100.0, 107.0, 115.0, 101.0],
+        [132.0, 94.0, 154.0, 56.0, 157.0, 28.0],
+        [159.0, 10.0, 148.0, 4.0, 143.0, 19.0],
+        [136.0, 40.0, 133.0, 74.0, 134.0, 90.0],
+        [135.0, 106.0, 148.0, 106.0, 157.0, 99.0],
+        [172.0, 90.0, 194.0, 56.0, 197.0, 28.0],
+        [199.0, 10.0, 188.0, 4.0, 183.0, 19.0],
+        [176.0, 40.0, 173.0, 74.0, 174.0, 90.0],
+        [175.0, 105.0, 186.0, 106.0, 194.0, 99.0],
+        // The last letter goes round once, and out over its top.
+        [201.0, 93.0, 203.0, 88.0, 203.5, 82.0],
+        [204.0, 70.0, 213.0, 61.0, 224.0, 61.0],
+        [236.0, 61.0, 244.0, 71.0, 243.0, 83.0],
+        [242.0, 95.0, 233.0, 102.0, 223.0, 102.0],
+        [211.0, 102.0, 203.0, 93.0, 203.5, 82.0],
+        [204.0, 70.0, 213.0, 60.0, 225.0, 62.0],
+        [238.0, 65.0, 250.0, 72.0, 264.0, 64.0],
+    ],
+    size: (268.0, 110.0),
+    pen: 6.6,
+};
+/// The words that are drawn with a pen. The others are set in a handwriting typeface.
+pub fn line_of(words: &str) -> Option<&'static Line> {
+    words.eq_ignore_ascii_case(Notch::HELLO).then_some(&HELLO)
+}
+fn ink(st: &State, i: HelloInk) -> Vec<Color> {
+    let a = palette(st).accent;
+    match i {
+        HelloInk::White => vec![Color::WHITE, Color::WHITE],
+        HelloInk::Accent => vec![a, a.mix(Color::WHITE, 0.45)],
+        HelloInk::Rainbow => [0xff6b6b, 0xffb14d, 0x5be08a, 0x4db8ff, 0xb57bff].map(rgb).to_vec(),
+    }
+}
+/// How long the pen takes.
+pub fn writing(p: HelloPace) -> std::time::Duration {
+    std::time::Duration::from_millis(match p {
+        HelloPace::Slow => 3200,
+        HelloPace::Normal => 2200,
+        HelloPace::Fast => 1300,
+    })
+}
+pub fn face(st: &State) -> Face {
+    let n = &st.cfg.notch;
+    let k = match n.eye_size {
+        EyeSize::Normal => 1.0,
+        EyeSize::Large => 1.6,
+        EyeSize::Huge => 2.3,
+    };
+    let (eye, gap, pupil) = match n.eye_look {
+        EyeShape::Angry => ((32.0, 32.0), 26.0, Some((20.6, 20.6))),
+        EyeShape::Round => ((21.0, 21.0), 7.0, Some((11.0, 11.0))),
+        EyeShape::Tall => ((16.0, 22.0), 7.0, Some((9.0, 12.0))),
+        EyeShape::Dots => ((9.0, 20.0), 14.0, None),
+    };
+    let by = |(w, h): (f32, f32)| (w * k, h * k);
+    let col = match n.eye_ink {
+        EyeInk::White => rgb(0xf0f0f0),
+        EyeInk::Red => RAGE,
+        EyeInk::Accent => palette(st).accent,
+    };
+    Face { eye: by(eye), gap: gap * k, pupil: pupil.map(by), angry: n.eye_look == EyeShape::Angry, col, dark: BASE }
+}
+
+/// The eyes are there instead of the clock. Whatever happens on Touch comes first.
+pub fn watches(st: &State) -> bool {
+    st.eyes.is_some() && idle(st)
+}
+/// Nothing but the time could be seen.
+pub fn idle(st: &State) -> bool {
+    let n = &st.cfg.notch;
+    n.on && n.eyes && !st.nook_open && !st.greets() && !music(st) && st.timer.is_none()
 }
 
 fn music(st: &State) -> bool {
@@ -152,6 +248,21 @@ pub fn draw(ui: &mut Ui, page: Option<Nook>) {
 /// Closed: the time, with the song or the timer beside it.
 fn rest(ui: &mut Ui, a: Rect) {
     let (st, c) = (ui.st, ui.c);
+    if st.greets() {
+        let n = &st.cfg.notch;
+        ui.out.hello = Some(Hello { r: rect(26.0 * n.hello_size, a.y + 12.0 * n.hello_size, a.w - 52.0 * n.hello_size, a.h - 26.0 * n.hello_size), words: n.hello_text.clone(), cols: ink(st, n.hello_ink), time: writing(n.hello_pace) });
+        let s = ui.spot(rect(0.0, 0.0, a.w, TOP + a.h), &n.hello_text, 0.0, Act::NookOpen);
+        s.glow = None;
+        return;
+    }
+    if let Some(show) = st.eyes.filter(|_| watches(st)) {
+        let f = face(st);
+        ui.out.eyes = Some(((a.x + a.w / 2.0, f.middle(a.y + a.h / 2.0)), f, show));
+        let s = ui.spot(rect(0.0, 0.0, a.w, TOP + a.h), tr("Open"), 0.0, Act::NookOpen);
+        s.glow = None;
+        s.detail = st.clock(minutes(st.now));
+        return;
+    }
     let time = match &st.timer {
         Some(t) => countdown(t.left().as_secs_f32().ceil() as i64),
         None => st.clock(minutes(st.now)),
@@ -902,6 +1013,29 @@ mod tests {
     #[test]
     fn it_grows_with_what_it_has_to_tell() {
         let mut st = state();
+        assert_eq!(size(&st, None).0, 128.0);
+        // The eyes come instead of the clock, and never over anything else.
+        st.eyes = Some(smooth_compose::ink::Show { n: 1, mirror: false, long: 1, rage: true });
+        let eyes = size(&st, None);
+        assert!(watches(&st) && eyes.0 > 150.0 && eyes.1 >= TOP + REST_H);
+        for look in [EyeShape::Round, EyeShape::Tall, EyeShape::Dots, EyeShape::Angry] {
+            for k in [EyeSize::Normal, EyeSize::Large, EyeSize::Huge] {
+                (st.cfg.notch.eye_look, st.cfg.notch.eye_size) = (look, k);
+                assert!(face(&st).height() + 8.0 <= size(&st, None).1 - TOP && face(&st).width() + 20.0 <= size(&st, None).0);
+            }
+        }
+        st.nook_open = true;
+        assert!(!watches(&st));
+        st.nook_open = false;
+        st.cfg.notch.eyes = false;
+        assert_eq!(size(&st, None).0, 128.0);
+        // It is large for the word, and as before when that is over.
+        st.hello = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
+        assert!(size(&st, None).0 > 196.0 && size(&st, None).1 > eyes.1);
+        let usual = size(&st, None);
+        st.cfg.notch.hello_size = 1.5;
+        assert!(size(&st, None).0 > usual.0 && size(&st, None).1 > usual.1);
+        st.hello = Some(std::time::Instant::now());
         assert_eq!(size(&st, None).0, 128.0);
         st.timer = Some(Timer { total: 60, ends: std::time::Instant::now(), paused: None, focus: true });
         assert_eq!(size(&st, None).0, 196.0);

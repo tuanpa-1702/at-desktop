@@ -12,6 +12,12 @@
 
 Khi thu gọn, Touch hiện giờ, bài đang phát hoặc hẹn giờ, và để lộ nền phía sau. Rê chuột vào thì mở ở trang đầu, rời đi thì tự thu nhỏ. Lật trang bằng cách vuốt hai ngón trên touchpad, con lăn, mũi tên hoặc chấm tròn; trang nào không cần thì tắt đi.
 
+Lúc rảnh, thỉnh thoảng đôi mắt hiện ra thay cho đồng hồ. Khi bạn mở khóa máy, Touch tự viết chữ hello hoặc lời chào bạn đặt.
+
+![Đôi mắt lúc thường và lúc chuyển đỏ](docs/images/touch-eyes.png)
+
+![Chữ hello viết một nét và lời chào tiếng Việt](docs/images/touch-hello.png)
+
 | Nhạc | Control Center |
 |---|---|
 | ![Đĩa than, tên bài và thanh tua lượn sóng](docs/images/touch-music.png) | ![Độ sáng, âm lượng, Wi-Fi, Bluetooth](docs/images/touch-control.png) |
@@ -65,6 +71,8 @@ Cần Windows 11 bản x64. Đã chạy trên bản dựng 26300.
 | Mọi cài đặt của Touch | *Settings → Touch* |
 | Độ mờ của Touch khi thu gọn | *Settings → Touch → Opacity at rest* |
 | Hiện nhạc trên taskbar hay chỉ trên Touch | *Settings → Bar → Music on the bar* |
+| Đôi mắt trên Touch | *Settings → Touch → Eyes* |
+| Lời chào khi mở khóa | *Settings → Touch → Hello* |
 | Ẩn/hiện từng trang của Touch | *Settings → Touch → Pages on Touch* |
 | Dải liền, Dock hoặc đảo rời | *Settings → Bar → Shape of the bar* |
 | Hiện trên mọi màn hình | *Settings → Bar → On every screen* |

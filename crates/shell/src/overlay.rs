@@ -556,7 +556,7 @@ impl Overlay {
                 self.nook = Some((s, ears));
             }
         }
-        let solid = if st.nook_open { 1.0 } else { st.cfg.notch.opacity };
+        let solid = if st.nook_open || st.greets() { 1.0 } else { st.cfg.notch.opacity };
         let was = self.nook_solid.replace(solid);
         if let Some((s, ears)) = self.nook.as_ref().filter(|_| was != Some(solid)) {
             let time = if was.is_some() { motion.popover() } else { Duration::ZERO };
@@ -568,7 +568,7 @@ impl Overlay {
         self.nooks.SetIsVisible(!self.kept_off)
     }
     /// Is there anything left to show once the bar is gone?
-    fn hangs(&self) -> bool {
+    pub fn hangs(&self) -> bool {
         self.nook.is_some() && !self.kept_off
     }
 

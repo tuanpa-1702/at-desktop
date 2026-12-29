@@ -143,6 +143,8 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    /// What Touch says after unlocking.
+    Hello,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -157,6 +159,7 @@ pub enum Slide {
     Corner(Corner),
     /// How solid Touch is while closed.
     Opacity,
+    Hello,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,6 +278,10 @@ pub enum Act {
     /// Its date can be dragged; a click on it does nothing.
     NookMove,
     NookPower(bool),
+    /// Say hello now, to try it out.
+    Hello,
+    /// Show the eyes now.
+    Eyes,
     Drink(u32),
     DrinkUndo,
     /// Wi-Fi and Bluetooth together.
@@ -492,6 +499,10 @@ pub struct State {
     /// It follows the pointer.
     pub nook_held: bool,
     pub water: Water,
+    /// Touch says hello until then.
+    pub hello: Option<Instant>,
+    /// The eyes are there instead of the clock.
+    pub eyes: Option<smooth_compose::ink::Show>,
 }
 
 impl State {
@@ -579,7 +590,12 @@ impl State {
             nook_power: false,
             nook_held: false,
             water: Water::default(),
+            hello: None,
+            eyes: None,
         }
+    }
+    pub fn greets(&self) -> bool {
+        self.hello.is_some_and(|t| t > Instant::now())
     }
     pub fn today(&self) -> Date {
         Date::of(self.now)

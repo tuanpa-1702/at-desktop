@@ -228,6 +228,15 @@ impl Flow {
     }
 }
 
+/// A word that writes itself.
+#[derive(Clone, PartialEq)]
+pub struct Hello {
+    pub r: Rect,
+    pub words: String,
+    pub cols: Vec<Color>,
+    pub time: std::time::Duration,
+}
+
 /// Everything a view declares besides what it paints.
 #[derive(Default, Clone)]
 pub struct Out {
@@ -240,6 +249,9 @@ pub struct Out {
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
     pub flow: Option<Flow>,
+    pub hello: Option<Hello>,
+    /// The middle of a pair of eyes, and how they look.
+    pub eyes: Option<((f32, f32), smooth_compose::ink::Face, smooth_compose::ink::Show)>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,

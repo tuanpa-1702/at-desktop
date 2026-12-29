@@ -12,6 +12,12 @@
 
 At rest it shows the time, what plays or the timer, and lets the background through. Point at it and it opens on its first page; move away and it closes. Turn the pages with two fingers on the touchpad, the wheel, the arrows or the dots, and switch off those you do not need.
 
+While nothing plays, a pair of eyes takes the place of the clock now and then. After unlocking, Touch writes hello, or whatever you want it to say.
+
+![The eyes, as usual and in red](docs/images/touch-eyes.png)
+
+![Hello in one stroke, and a greeting in Vietnamese](docs/images/touch-hello.png)
+
 | Music | Control Center |
 |---|---|
 | ![A record, the song and a wavy progress line](docs/images/touch-music.png) | ![Brightness, volume, Wi-Fi, Bluetooth and more](docs/images/touch-control.png) |
@@ -65,6 +71,8 @@ Needs Windows 11 on x64. It has run on build 26300.
 | Everything about Touch | *Settings → Touch* |
 | How much of the background Touch lets through | *Settings → Touch → Opacity at rest* |
 | Music on the bar, or only on Touch | *Settings → Bar → Music on the bar* |
+| The eyes on Touch | *Settings → Touch → Eyes* |
+| What Touch says after unlocking | *Settings → Touch → Hello* |
 | Which pages Touch has | *Settings → Touch → Pages on Touch* |
 | Full width, dock or islands | *Settings → Bar → Shape of the bar* |
 | A bar on every screen | *Settings → Bar → On every screen* |

@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use AT Desktop: what they will notice, in plain words.
 
+## 2.3.0
+
+### New
+
+- **Eyes** that take the place of the clock on Touch now and then, while nothing plays. They light up, look around, narrow and turn red, blink and are gone. *Settings → Touch → Eyes* has their shape, size and colour, how often they come and how long they stay.
+- **Hello:** after unlocking, Touch writes a word by itself, as on a Mac. *Settings → Touch → Hello* sets what it says, its size, colour and speed, and shows it at once. Vietnamese is written in the same hand as everything else.
+
 ## 2.2.0
 
 ### New

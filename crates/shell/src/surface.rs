@@ -1,9 +1,10 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
 use crate::state::{Field, State, What};
-use crate::ui::{draw_sprite, Ctx, Drawn, Flow, Out, Spot, Sprite, Ui};
+use crate::ui::{draw_sprite, Ctx, Drawn, Flow, Hello, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, scale, zoom};
+use smooth_compose::ink::{Eyes, Face, Show, Written};
 use smooth_compose::parts::{glide, soft_edges, spin, Caret, Drift, Frame, Lens, Marquee, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
@@ -259,6 +260,8 @@ pub struct Page {
     wave: Option<(Rect, Color, Wave)>,
     marquee: Option<(Rect, String, Marquee)>,
     flow: Option<(Flow, Drift)>,
+    hello: Option<(Hello, Written)>,
+    eyes: Option<(((f32, f32), Face, Show), Eyes)>,
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
@@ -289,6 +292,8 @@ impl Page {
             wave: None,
             marquee: None,
             flow: None,
+            hello: None,
+            eyes: None,
             sprites: HashMap::new(),
             gone: vec![],
             turned: false,
@@ -436,6 +441,46 @@ impl Page {
             None => {
                 if let Some((_, d)) = self.flow.take() {
                     self.drop_part(&d.visual);
+                }
+            }
+        }
+        match self.out.hello.clone() {
+            Some(h) => {
+                if self.hello.as_ref().is_none_or(|was| was.0 != h) {
+                    if let Some((_, w)) = self.hello.take() {
+                        self.drop_part(&w.visual);
+                    }
+                    let time = if cx.motion.reduced { Duration::ZERO } else { h.time };
+                    let w = match views::notch::line_of(&h.words) {
+                        Some(l) => Written::line(cx.gfx, px(h.r, k), l, &h.cols, time)?,
+                        None => Written::text(cx.gfx, px(h.r, k), k, &h.words, &h.cols, time)?,
+                    };
+                    kids.InsertAtTop(&w.visual)?;
+                    self.hello = Some((h, w));
+                }
+            }
+            None => {
+                if let Some((_, w)) = self.hello.take() {
+                    self.drop_part(&w.visual);
+                }
+            }
+        }
+        match self.out.eyes {
+            Some(new) => {
+                if self.eyes.as_ref().is_none_or(|e| e.0 != new) {
+                    if let Some(e) = self.eyes.take() {
+                        self.drop_part(&e.1.visual);
+                    }
+                    let (at, f, show) = new;
+                    let e = Eyes::new(cx.gfx, (at.0 * k, at.1 * k), k, f)?;
+                    kids.InsertAtTop(&e.visual)?;
+                    e.play(&show)?;
+                    self.eyes = Some((new, e));
+                }
+            }
+            None => {
+                if let Some(e) = self.eyes.take() {
+                    self.drop_part(&e.1.visual);
                 }
             }
         }

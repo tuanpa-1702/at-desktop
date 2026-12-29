@@ -344,6 +344,31 @@ fn rows(l: &mut List, p: Page) {
             }
             l.pick(tr("The first page shows"), "", picks!(n.work, notch.work; tr("Daily") => false, tr("Work") => true));
             l.toggle(tr("Music on the bar"), tr("Touch shows what plays either way"), cfg.bar.music, |c| c.bar.music ^= true);
+            l.section(tr("Eyes"));
+            l.toggle(tr("Eyes instead of the clock"), tr("They come now and then while nothing plays"), n.eyes, |c| c.notch.eyes ^= true);
+            if n.eyes {
+                l.pick(tr("Shape"), "", picks!(n.eye_look, notch.eye_look; tr("Angry") => EyeShape::Angry, tr("Round") => EyeShape::Round, tr("Tall") => EyeShape::Tall, tr("Dots") => EyeShape::Dots));
+                l.pick(tr("Size"), "", picks!(n.eye_size, notch.eye_size; tr("Normal") => EyeSize::Normal, tr("Large") => EyeSize::Large, tr("Huge") => EyeSize::Huge));
+                l.pick(tr("Colour"), "", picks!(n.eye_ink, notch.eye_ink; tr("White") => EyeInk::White, tr("Red") => EyeInk::Red, tr("Accent") => EyeInk::Accent));
+                l.pick(tr("How often they come"), "", picks!(n.eye_pace, notch.eye_pace; tr("Calm") => EyePace::Calm, tr("Normal") => EyePace::Normal, tr("Lively") => EyePace::Lively));
+                l.pick(tr("How long they stay"), "", picks!(n.eye_stay, notch.eye_stay; tr("Short") => EyeStay::Short, tr("Normal") => EyeStay::Normal, tr("Long") => EyeStay::Long));
+                l.toggle(tr("They turn red"), tr("Narrowed for a moment, unless they stay only shortly"), n.eye_rage, |c| c.notch.eye_rage ^= true);
+                l.button(tr("Try it out"), "", tr("Show it now"), Act::Eyes);
+            }
+            l.section(tr("Hello"));
+            l.toggle(tr("Hello after unlocking"), tr("It writes itself, as on a Mac"), n.hello, |c| c.notch.hello ^= true);
+            if n.hello {
+                l.field(tr("What it says"), tr("“hello” is one stroke of a pen, other words are a typeface"), Field::Hello, Notch::HELLO);
+                if let Some(q) = l.row(tr("Size of the word"), "", 250.0) {
+                    let v = (n.hello_size - Notch::HELLO_MIN) / (Notch::HELLO_MAX - Notch::HELLO_MIN);
+                    l.ui.slider(rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0), v, None, tr("Size of the word"), Slide::Hello);
+                    let color = l.ui.c.text;
+                    l.ui.right(&smooth_core::i18n::percent((n.hello_size * 100.0).round()), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
+                }
+                l.pick(tr("Colour"), "", picks!(n.hello_ink, notch.hello_ink; tr("White") => HelloInk::White, tr("Rainbow") => HelloInk::Rainbow, tr("Accent") => HelloInk::Accent));
+                l.pick(tr("Speed"), "", picks!(n.hello_pace, notch.hello_pace; tr("Slow") => HelloPace::Slow, tr("Normal") => HelloPace::Normal, tr("Fast") => HelloPace::Fast));
+                l.button(tr("Try it out"), "", tr("Show it now"), Act::Hello);
+            }
             l.section(tr("Pages on Touch"));
             let left = Nook::ALL.iter().filter(|p| !n.hidden.contains(&p.key())).count();
             for p in Nook::ALL {

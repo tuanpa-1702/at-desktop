@@ -163,6 +163,20 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "switcher" => What::Switcher,
         "notch" => What::Notch(None),
+        "notch-eyes" | "notch-rage" | "notch-round" | "notch-tall" | "notch-dots" => {
+            use smooth_core::config::EyeShape as E;
+            st.track = None;
+            st.cfg.notch.eye_look = [("notch-tall", E::Tall), ("notch-dots", E::Dots), ("notch-round", E::Round)].into_iter().find(|x| x.0 == name).map_or(E::Angry, |x| x.1);
+            st.eyes = Some(smooth_compose::ink::Show { n: 0, mirror: false, long: 1, rage: name == "notch-rage" });
+            What::Notch(None)
+        }
+        "notch-hello" | "notch-greeting" => {
+            st.hello = Some(Instant::now() + Duration::from_secs(60));
+            if name == "notch-greeting" {
+                (st.cfg.notch.hello_text, st.cfg.notch.hello_ink) = (std::env::var("SMOOTH_SAY").unwrap_or_else(|_| "Xin chào Tuấn".into()), smooth_core::config::HelloInk::Rainbow);
+            }
+            What::Notch(None)
+        }
         "windows" => What::Windows("Notes".into()),
         "media-preview" | "media-paused" => {
             let id = "MSEdge";
@@ -465,6 +479,19 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
                 p.fill(rect(r.x + i as f32 * 5.6, r.cy() - h / 2.0, 3.4, h), 1.7, c);
             }
         }
+        if let Some(h) = &out.hello {
+            match views::notch::line_of(&h.words) {
+                Some(l) => p.pen(l, h.r, &h.cols),
+                None => p.script(&h.words, h.r, &h.cols),
+            }
+        }
+        if let Some((at, f, s)) = out.eyes {
+            if s.rage {
+                p.eyes(at, f, 0.6, 0.0, 1.0);
+            } else {
+                p.eyes(at, f, 1.0, 0.0, 0.0);
+            }
+        }
         if let Some((r, t, s)) = &out.marquee {
             p.text(t, *r, *s);
         }
@@ -524,7 +551,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                 if matches!(x, What::Notch(_)) {
                     // It hangs from the edge.
                     let (r, q) = (r.offset(0.0, -40.0 - views::notch::TOP), views::notch::EAR);
-                    let c = views::notch::BASE.alpha(if *x == What::Notch(None) { st.cfg.notch.opacity } else { 1.0 });
+                    let c = views::notch::BASE.alpha(if *x == What::Notch(None) && !st.greets() && !views::notch::watches(&st) { st.cfg.notch.opacity } else { 1.0 });
                     p.fill(r, views::radius(&st.cfg.corners, x, r.h), c);
                     p.ear(rect(r.x - q, 0.0, q, q), true, c);
                     p.ear(rect(r.right(), 0.0, q, q), false, c);

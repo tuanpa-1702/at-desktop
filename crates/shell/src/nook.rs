@@ -85,6 +85,7 @@ impl App {
             return;
         }
         self.st.nook_open = true;
+        self.st.hello = None;
         self.st.now = util::local_now();
         self.st.day = self.st.today();
         self.turn_to(self.st.first_nook());
@@ -130,6 +131,53 @@ impl App {
         }
     }
 
+    /// Touch grows for a moment and writes its word, unless it is open or somebody is watching something.
+    pub fn say_hello(&mut self) {
+        if self.st.nook_open || !self.st.cfg.notch.on || self.game || self.covered.contains(&self.st.main) {
+            return;
+        }
+        let long = crate::views::notch::writing(self.st.cfg.notch.hello_pace) + Duration::from_millis(1500);
+        self.st.hello = Some(Instant::now() + long);
+        self.cancel(Tick::Hello);
+        self.after(Tick::Hello, long.as_millis() as u64 + 20);
+        self.dirty |= topic::VIEW;
+    }
+    /// The eyes come instead of the clock, or go. Between that nothing runs.
+    pub fn glance(&mut self) {
+        if self.st.eyes.take().is_some() {
+            self.next_glance();
+        } else {
+            self.show_eyes();
+        }
+        self.dirty |= topic::VIEW;
+    }
+    fn show_eyes(&mut self) {
+        use smooth_core::config::EyeStay;
+        use std::hash::{BuildHasher, Hasher};
+        // No better dice are needed.
+        let dice = std::collections::hash_map::RandomState::new().build_hasher().finish();
+        let n = &self.st.cfg.notch;
+        let long = match n.eye_stay {
+            EyeStay::Short => 0,
+            EyeStay::Normal => 1,
+            EyeStay::Long => 2,
+        };
+        let show = smooth_compose::ink::Show { n: (dice >> 32) as u32, mirror: dice & 1 == 1, long, rage: n.eye_rage };
+        self.st.eyes = Some(show);
+        self.later(Tick::Eyes, show.time().as_millis() as u64 + 40);
+    }
+    pub fn next_glance(&mut self) {
+        use smooth_core::config::EyePace;
+        self.later(
+            Tick::Eyes,
+            match self.st.cfg.notch.eye_pace {
+                EyePace::Calm => 60_000,
+                EyePace::Normal => 20_000,
+                EyePace::Lively => 8_000,
+            },
+        );
+    }
+
     // It has the keyboard only while something is being written on it.
 
     pub fn nook_typing(&self) -> bool {
@@ -173,6 +221,16 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::NookMove => {}
+            Act::Eyes => {
+                self.st.hello = None;
+                self.show_eyes();
+                self.dirty |= topic::VIEW;
+            }
+            Act::Hello => {
+                self.commit_field();
+                self.st.hello = None;
+                self.say_hello();
+            }
             Act::Drink(ml) => {
                 self.st.water.drink(self.st.today(), ml);
                 self.drank = Instant::now();

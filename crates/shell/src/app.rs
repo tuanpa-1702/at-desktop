@@ -88,6 +88,10 @@ pub enum Tick {
     /// The pointer has rested on the notch, or has left it.
     NookIn,
     NookOut,
+    /// Its eyes move.
+    Eyes,
+    /// It says hello, or has said it.
+    Hello,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
@@ -533,6 +537,13 @@ impl App {
         } else if !stats {
             self.cancel(Tick::Stats);
         }
+        let eyes = self.visible && !self.game && !self.motion.reduced && crate::views::notch::idle(&self.st) && self.screens.iter().any(|s| s.hangs());
+        if !eyes {
+            self.cancel(Tick::Eyes);
+            self.st.eyes = None;
+        } else if !self.waiting(Tick::Eyes) {
+            self.next_glance();
+        }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
@@ -756,6 +767,9 @@ impl App {
             Tick::TrayMenu => self.tray_foreground(true),
             Tick::NookIn => self.nook_in(),
             Tick::NookOut => self.nook_out(),
+            Tick::Eyes => self.glance(),
+            Tick::Hello if self.st.hello.take().is_some() => self.dirty |= topic::VIEW,
+            Tick::Hello => self.say_hello(),
         }
     }
 
@@ -828,11 +842,18 @@ impl App {
             }
             Ev::Visible(on) => {
                 self.screen_time();
-                self.visible = on;
+                // Automatic checks go on while the computer is locked.
+                self.visible = on || self.run.hands_off;
                 self.dirty |= topic::CLOCK;
                 if on {
                     self.after(Tick::Look, 0);
                     self.later(Tick::Settle, SETTLED);
+                }
+            }
+            Ev::Unlocked => {
+                if self.st.cfg.notch.hello {
+                    // The lock screen is still on its way out.
+                    self.later(Tick::Hello, 500);
                 }
             }
             Ev::Power => {
@@ -1800,7 +1821,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::Hello, &c.notch.hello_text)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();

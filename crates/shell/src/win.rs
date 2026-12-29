@@ -56,6 +56,8 @@ pub enum Ev {
     Resumed,
     /// Whether anything of us can be seen: the screen is on and the session is not locked.
     Visible(bool),
+    /// Somebody is back at the computer.
+    Unlocked,
     Power,
     Explorer,
     /// Explorer reported that appbar positions changed (`ABN_POSCHANGED`).
@@ -279,6 +281,9 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 WTS_SESSION_LOCK | WTS_SESSION_UNLOCK => {
                     LOCKED.set(w.0 as u32 == WTS_SESSION_LOCK);
                     push(Ev::Visible(LIT.get() && !LOCKED.get()));
+                    if !LOCKED.get() {
+                        push(Ev::Unlocked);
+                    }
                 }
                 _ => {}
             },

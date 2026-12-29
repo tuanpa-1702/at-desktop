@@ -1,5 +1,6 @@
 //! A small vocabulary for drawing interface: rounded boxes, text, icons, rings, charts.
 //! All coordinates are device-independent pixels.
+use crate::accents;
 use crate::gfx::Gfx;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
@@ -15,6 +16,7 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 const ICONS: &str = "Segoe Fluent Icons";
 const ICONS_FALLBACK: &str = "Segoe MDL2 Assets";
+const SCRIPT: &str = "Segoe Script";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Align {
@@ -202,6 +204,10 @@ pub struct Painter<'a> {
     clips: Vec<Rect>,
 }
 
+/// Colours at equal distances. A single one is the same everywhere.
+fn spread(cols: &[Color]) -> Vec<(f32, Color)> {
+    cols.iter().enumerate().map(|(i, c)| (i as f32 / (cols.len().max(2) - 1) as f32, *c)).collect()
+}
 fn c(v: Color) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r: v.r, g: v.g, b: v.b, a: v.a }
 }
@@ -324,6 +330,109 @@ impl<'a> Painter<'a> {
         });
         if let (Some(g), Some(b)) = (g, self.brush(col)) {
             unsafe { self.dc.DrawGeometry(&g, &b, width, &self.gfx.shared.round) }
+        }
+    }
+    /// The line of a pen, whole, in the middle of `a`.
+    pub fn pen(&self, l: &crate::ink::Line, a: Rect, cols: &[Color]) {
+        let (k, at) = crate::ink::fit(a, l);
+        let at = (a.x + at.0, a.y + at.1);
+        let Ok(g) = self.gfx.line(l, at, k) else { return };
+        if let Some(b) = self.gradient(&spread(cols), (at.0, 0.0), (at.0 + l.size.0 * k, 0.0)) {
+            unsafe { self.dc.DrawGeometry(&g, &b, l.pen * k, &self.gfx.shared.round) }
+        }
+    }
+    /// An ellipse around `at`, as far as it is inside of some corners.
+    pub fn oval(&self, at: (f32, f32), size: (f32, f32), stops: &[(f32, Color)], inside: &[(f32, f32)]) {
+        let _ = (|| -> Result<()> {
+            unsafe {
+                let f = &self.gfx.factory;
+                let e = f.CreateEllipseGeometry(&D2D1_ELLIPSE { point: v2(at.0, at.1), radiusX: size.0 / 2.0, radiusY: size.1 / 2.0 })?;
+                let g = f.CreatePathGeometry()?;
+                let s = g.Open()?;
+                e.CombineWithGeometry(&self.gfx.corners(inside)?, D2D1_COMBINE_MODE_INTERSECT, None, 0.02, &s)?;
+                s.Close()?;
+                let rt = self.dc.cast::<ID2D1RenderTarget>()?;
+                let stops: Vec<_> = stops.iter().map(|s| D2D1_GRADIENT_STOP { position: s.0, color: c(s.1) }).collect();
+                let stops = rt.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)?;
+                let p = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: v2(at.0, at.1), gradientOriginOffset: v2(0.0, 0.0), radiusX: size.0 / 2.0, radiusY: size.1 / 2.0 };
+                self.dc.FillGeometry(&g, &rt.CreateRadialGradientBrush(&p, None, &stops)?, None);
+                Ok(())
+            }
+        })();
+    }
+    /// Words in handwriting, as large as they fit into `a`. The accents the typeface does not have are
+    /// drawn over its letters, so that no letter comes from another one.
+    pub fn script(&self, s: &str, a: Rect, cols: &[Color]) {
+        let _ = self.write(s, a, cols);
+    }
+    fn write(&self, s: &str, a: Rect, cols: &[Color]) -> Result<()> {
+        let sh = &self.gfx.shared;
+        unsafe {
+            let mut all = None;
+            sh.dwrite.GetSystemFontCollection(&mut all, false)?;
+            let (mut i, mut there) = (0, BOOL(0));
+            let font = all.as_ref().and_then(|c: &IDWriteFontCollection| {
+                c.FindFamilyName(&HSTRING::from(SCRIPT), &mut i, &mut there).ok()?;
+                there.as_bool().then(|| c.GetFontFamily(i).ok()?.GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL).ok()).flatten()
+            });
+            // Without the typeface everything comes from another one, which has them all.
+            let (plain, marks) = match &font {
+                Some(f) => accents::split(s, |c| f.HasCharacter(c as u32).is_ok_and(|b| b.as_bool())),
+                None => (s.to_string(), vec![]),
+            };
+            let utf: Vec<u16> = plain.encode_utf16().collect();
+            let lay = |size: f32| -> Result<(IDWriteTextLayout, DWRITE_TEXT_METRICS)> {
+                let f = sh.dwrite.CreateTextFormat(&HSTRING::from(SCRIPT), None, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, &*sh.locale.borrow())?;
+                f.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+                f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+                f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+                let l = sh.dwrite.CreateTextLayout(&utf, &f, a.w, a.h)?;
+                let mut m = DWRITE_TEXT_METRICS::default();
+                l.GetMetrics(&mut m)?;
+                Ok((l, m))
+            };
+            const BIG: f32 = 100.0;
+            let (_, m) = lay(BIG)?;
+            let size = (BIG * (a.w / m.width.max(1.0)).min(a.h / m.height.max(1.0))).min(a.h * 0.72);
+            let (l, m) = lay(size)?;
+            let x = a.cx() - m.width / 2.0;
+            let Some(b) = self.gradient(&spread(cols), (x, 0.0), (x + m.width, 0.0)) else { return Ok(()) };
+            self.dc.DrawTextLayout(v2(a.x, a.y), &l, &b, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            let Some(font) = font.filter(|_| !marks.is_empty()) else { return Ok(()) };
+            let face = font.CreateFontFace()?;
+            let mut fm = DWRITE_FONT_METRICS::default();
+            face.GetMetrics(&mut fm);
+            let unit = size / fm.designUnitsPerEm as f32;
+            let mut line = [DWRITE_LINE_METRICS::default()];
+            let mut lines = 0;
+            l.GetLineMetrics(Some(&mut line), &mut lines)?;
+            for m in marks {
+                let (mut gx, mut gy, mut hit) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
+                l.HitTestTextPosition(m.at, false, &mut gx, &mut gy, &mut hit)?;
+                let (code, mut glyph, mut g) = (m.base as u32, 0u16, DWRITE_GLYPH_METRICS::default());
+                face.GetGlyphIndices(&code, 1, &mut glyph)?;
+                face.GetDesignGlyphMetrics(&glyph, 1, &mut g, false)?;
+                let base = a.y + hit.top + line[0].baseline;
+                let ink = accents::Ink {
+                    left: a.x + hit.left + g.leftSideBearing as f32 * unit,
+                    right: a.x + hit.left + (g.advanceWidth as f32 - g.rightSideBearing as f32) * unit,
+                    top: base - (g.verticalOriginY as f32 - g.topSideBearing as f32) * unit,
+                    bottom: base,
+                };
+                for (from, curves) in accents::strokes(&m, ink, size) {
+                    let p = self.path(|s| {
+                        s.BeginFigure(v2(from.0, from.1), D2D1_FIGURE_BEGIN_HOLLOW);
+                        for c in &curves {
+                            s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: v2(c[0], c[1]), point2: v2(c[2], c[3]), point3: v2(c[4], c[5]) });
+                        }
+                        s.EndFigure(D2D1_FIGURE_END_OPEN);
+                    });
+                    if let Some(p) = p {
+                        self.dc.DrawGeometry(&p, &b, size * accents::PEN, &sh.round);
+                    }
+                }
+            }
+            Ok(())
         }
     }
     /// What is below a line through points, down to `bottom`, from one colour at `top` to another.

@@ -49,6 +49,16 @@ choice!(
     /// What the disk island tells: the space that is left, or how busy the drive is.
     DiskShows { Free, Activity }
 );
+choice!(
+    /// The eyes on Touch.
+    EyeShape { Angry, Round, Tall, Dots }
+);
+choice!(EyeSize { Large, Normal, Huge });
+choice!(EyeInk { White, Red, Accent });
+choice!(EyeStay { Normal, Short, Long });
+choice!(EyePace { Normal, Calm, Lively });
+choice!(HelloInk { White, Rainbow, Accent });
+choice!(HelloPace { Normal, Slow, Fast });
 choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
@@ -180,13 +190,33 @@ pub struct Notch {
     pub remind: bool,
     /// The pages left out, by their names in small letters.
     pub hidden: Vec<String>,
+    /// Eyes that take the place of the clock now and then, while nothing else is there.
+    pub eyes: bool,
+    pub eye_look: EyeShape,
+    pub eye_size: EyeSize,
+    pub eye_ink: EyeInk,
+    /// How often they come, and for how long.
+    pub eye_pace: EyePace,
+    pub eye_stay: EyeStay,
+    /// They narrow and turn red for a moment.
+    pub eye_rage: bool,
+    /// A word that writes itself after unlocking.
+    pub hello: bool,
+    pub hello_text: String,
+    pub hello_ink: HelloInk,
+    pub hello_pace: HelloPace,
+    /// 1 is the usual size.
+    pub hello_size: f32,
 }
 impl Notch {
     pub const CLEAREST: f32 = 0.2;
+    pub const HELLO: &'static str = "hello";
+    pub const HELLO_MIN: f32 = 0.5;
+    pub const HELLO_MAX: f32 = 1.6;
 }
 impl Default for Notch {
     fn default() -> Self {
-        Self { on: true, hover: true, at: 0.5, opacity: 0.55, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![] }
+        Self { on: true, hover: true, at: 0.5, opacity: 0.55, work: false, water_goal: 2000, glass: 200, remind: false, hidden: vec![], eyes: true, eye_look: EyeShape::Angry, eye_size: EyeSize::Large, eye_ink: EyeInk::White, eye_pace: EyePace::Normal, eye_stay: EyeStay::Normal, eye_rage: true, hello: true, hello_text: Notch::HELLO.into(), hello_ink: HelloInk::White, hello_pace: HelloPace::Normal, hello_size: 1.0 }
     }
 }
 
@@ -605,6 +635,13 @@ impl Config {
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.notch.at = if self.notch.at.is_finite() { self.notch.at.clamp(0.0, 1.0) } else { 0.5 };
         self.notch.opacity = if self.notch.opacity.is_finite() { self.notch.opacity.clamp(Notch::CLEAREST, 1.0) } else { Notch::default().opacity };
+        let h = &mut self.notch.hello_size;
+        *h = if h.is_finite() { h.clamp(Notch::HELLO_MIN, Notch::HELLO_MAX) } else { 1.0 };
+        // Longer ones could not be read in that time.
+        self.notch.hello_text = self.notch.hello_text.trim().chars().take(24).collect();
+        if self.notch.hello_text.is_empty() {
+            self.notch.hello_text = Notch::HELLO.into();
+        }
         self.notch.water_goal = self.notch.water_goal.clamp(500, 6000);
         self.notch.glass = self.notch.glass.clamp(50, 1000);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
@@ -733,6 +770,9 @@ mod tests {
         let c = Config::parse("[notch]\non = false\nat = 7.0\nglass = 0\nwater_goal = 99999\nopacity = 0.0\n");
         assert_eq!(c.notch, Notch { on: false, at: 1.0, opacity: 0.2, glass: 50, water_goal: 6000, ..Notch::default() });
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+        let c = Config::parse("[notch]\nhello_text = \"  \"\neye_look = \"dots\"\nhello_size = 9.0\neye_pace = \"frantic\"\nhello_ink = \"rainbow\"\n").notch;
+        assert_eq!((c.hello_text.as_str(), c.eye_look, c.eye_pace, c.hello_ink, c.hello_size), ("hello", EyeShape::Dots, EyePace::Normal, HelloInk::Rainbow, Notch::HELLO_MAX));
+        assert_eq!(Config::parse(&format!("[notch]\nhello_text = \"{}\"\n", "ấ".repeat(60))).notch.hello_text.chars().count(), 24);
     }
     #[test]
     fn values_are_clamped() {

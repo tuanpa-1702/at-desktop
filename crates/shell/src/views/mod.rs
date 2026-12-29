@@ -155,7 +155,7 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Settings(p) => ("settings".into(), format!("{p:?}")),
         // Its size changes with what it tells, but it is the same thing.
-        What::Notch(p) => (format!("notch{p:?}"), String::new()),
+        What::Notch(p) => (format!("notch{p:?}{}{}", p.is_none() && st.greets(), p.is_none() && notch::watches(st)), String::new()),
         w => (format!("{w:?}"), String::new()),
     };
     Key { shell, content }
@@ -196,7 +196,8 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
 pub fn radius(c: &Corners, w: &What, h: f32) -> f32 {
     use smooth_core::config::Island as I;
     let r = match w {
-        What::Notch(None) => 14.0,
+        // It grows for a moment to say hello, and for the eyes.
+        What::Notch(None) => ((h - notch::TOP) * 0.4375).clamp(14.0, 34.0),
         What::Notch(Some(_)) => 38.0,
         What::Island(I::Apps) => c.apps,
         What::Island(I::Pill) => c.pill,

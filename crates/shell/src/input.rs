@@ -585,6 +585,7 @@ impl App {
                 }
             }
             Slide::Opacity => self.set(|c| c.notch.opacity = ((Notch::CLEAREST + (1.0 - Notch::CLEAREST) * v) * 100.0).round() / 100.0),
+            Slide::Hello => self.set(|c| c.notch.hello_size = ((Notch::HELLO_MIN + (Notch::HELLO_MAX - Notch::HELLO_MIN) * v) * 20.0).round() / 20.0),
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::Corner(k) => self.set(|c| c.corners.set(*k, k.most() * v)),
             Slide::Wave => self.set(|c| c.bar.wave = (Bar::WAVE_MIN + (Bar::WAVE_MAX - Bar::WAVE_MIN) * v).round()),

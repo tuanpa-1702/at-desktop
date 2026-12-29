@@ -92,6 +92,34 @@ impl Gfx {
             }
         }
     }
+    /// A closed shape.
+    pub fn corners(&self, p: &[(f32, f32)]) -> Result<ID2D1PathGeometry1> {
+        let v = |p: &(f32, f32)| Vector2 { X: p.0, Y: p.1 };
+        unsafe {
+            let g = self.factory.CreatePathGeometry()?;
+            let s = g.Open()?;
+            s.BeginFigure(v(&p[0]), D2D1_FIGURE_BEGIN_FILLED);
+            p[1..].iter().for_each(|q| s.AddLine(v(q)));
+            s.EndFigure(D2D1_FIGURE_END_CLOSED);
+            s.Close()?;
+            Ok(g)
+        }
+    }
+    /// The path of a pen, scaled by `k` and moved to `at`.
+    pub fn line(&self, l: &crate::ink::Line, at: (f32, f32), k: f32) -> Result<ID2D1PathGeometry1> {
+        let p = |x: f32, y: f32| Vector2 { X: at.0 + x * k, Y: at.1 + y * k };
+        unsafe {
+            let g = self.factory.CreatePathGeometry()?;
+            let s = g.Open()?;
+            s.BeginFigure(p(l.from.0, l.from.1), D2D1_FIGURE_BEGIN_HOLLOW);
+            for c in l.curves {
+                s.AddBezier(&D2D1_BEZIER_SEGMENT { point1: p(c[0], c[1]), point2: p(c[2], c[3]), point3: p(c[4], c[5]) });
+            }
+            s.EndFigure(D2D1_FIGURE_END_OPEN);
+            s.Close()?;
+            Ok(g)
+        }
+    }
     pub fn layer(self: &Rc<Self>) -> Result<Layer> {
         Ok(Layer {
             visual: self.compositor.CreateSpriteVisual()?,
